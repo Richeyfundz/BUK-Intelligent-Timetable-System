@@ -137,6 +137,28 @@ async function setupDatabase() {
   for (const sql of tables) {
     await connection.query(sql);
   }
+  
+  // Add lecturer account linkage to existing databases
+  const [columns] = await connection.query(`
+    SELECT COLUMN_NAME
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'users'
+      AND COLUMN_NAME = 'lecturer_id'
+  `);
+
+  if (columns.length === 0) {
+    await connection.query(`
+      ALTER TABLE users
+      ADD COLUMN lecturer_id INT NULL UNIQUE,
+      ADD CONSTRAINT fk_users_lecturer
+      FOREIGN KEY (lecturer_id)
+      REFERENCES lecturers(id)
+      ON DELETE SET NULL
+      ON UPDATE CASCADE
+    `);
+  }
+
 
   const [users] = await connection.query(
     "SELECT id FROM users LIMIT 1"
