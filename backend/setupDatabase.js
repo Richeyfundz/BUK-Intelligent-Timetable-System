@@ -1,3 +1,4 @@
+
 const db = require("./config/database");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
@@ -92,7 +93,10 @@ async function setupDatabase() {
       id INT AUTO_INCREMENT PRIMARY KEY,
       course_id INT NOT NULL,
       lecturer_id INT NOT NULL,
-      UNIQUE KEY unique_course_lecturer (course_id, lecturer_id),
+      UNIQUE KEY unique_course_lecturer (
+        course_id,
+        lecturer_id
+      ),
       FOREIGN KEY (course_id) REFERENCES courses(id),
       FOREIGN KEY (lecturer_id) REFERENCES lecturers(id)
     ) ENGINE=InnoDB`,
@@ -131,15 +135,42 @@ async function setupDatabase() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (course_id) REFERENCES courses(id),
       FOREIGN KEY (venue_id) REFERENCES venues(id)
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS student_course_enrolments (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      student_id INT NOT NULL,
+      course_id INT NOT NULL,
+      academic_year VARCHAR(20) NOT NULL,
+      semester VARCHAR(30) NOT NULL,
+      enrolment_type ENUM('Regular', 'Carryover')
+        NOT NULL DEFAULT 'Regular',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+      UNIQUE KEY unique_student_course_term (
+        student_id,
+        course_id,
+        academic_year,
+        semester
+      ),
+
+      FOREIGN KEY (student_id)
+        REFERENCES students(id)
+        ON DELETE CASCADE,
+
+      FOREIGN KEY (course_id)
+        REFERENCES courses(id)
+        ON DELETE CASCADE
     ) ENGINE=InnoDB`
   ];
 
+  // Create missing tables without deleting existing records.
   for (const sql of tables) {
     await connection.query(sql);
   }
-  
-  // Add lecturer account linkage to existing databases
-  const [columns] = await connection.query(`
+
+  // Add lecturer account linkage to existing databases.
+  const [lecturerColumns] = await connection.query(`
     SELECT COLUMN_NAME
     FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE()
@@ -147,7 +178,7 @@ async function setupDatabase() {
       AND COLUMN_NAME = 'lecturer_id'
   `);
 
-  if (columns.length === 0) {
+  if (lecturerColumns.length === 0) {
     await connection.query(`
       ALTER TABLE users
       ADD COLUMN lecturer_id INT NULL UNIQUE,
@@ -159,7 +190,24 @@ async function setupDatabase() {
     `);
   }
 
+  // Add manual student enrolment count to existing exam tables.
+  const [examColumns] = await connection.query(`
+    SELECT COLUMN_NAME
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'exam_timetables'
+      AND COLUMN_NAME = 'enrolled_students'
+  `);
 
+  if (examColumns.length === 0) {
+    await connection.query(`
+      ALTER TABLE exam_timetables
+      ADD COLUMN enrolled_students INT NOT NULL DEFAULT 0
+      AFTER end_time
+    `);
+  }
+
+  // Create initial administrator only if no user exists.
   const [users] = await connection.query(
     "SELECT id FROM users LIMIT 1"
   );
@@ -172,7 +220,14 @@ async function setupDatabase() {
 
     await connection.query(
       `INSERT INTO users
-       (username, full_name, email, password, role, status)
+       (
+         username,
+         full_name,
+         email,
+         password,
+         role,
+         status
+       )
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         "admin2",
@@ -186,14 +241,18 @@ async function setupDatabase() {
 
     admin = {
       username: "admin2",
-      password: password
+      password
     };
   }
 
   return {
     success: true,
-    message: "Database tables created successfully.",
-    admin: admin
+    message: "BUK-ITMS database setup completed successfully.",
+    additions: [
+      "Manual examination enrolment count",
+      "Individual student regular and carryover course records"
+    ],
+    admin
   };
 }
 
