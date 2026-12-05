@@ -112,38 +112,31 @@ function prepareCourseData(body) {
     } else {
         if (!Array.isArray(body.groups) || body.groups.length === 0) {
             return {
-                error: "Add at least one department and level group for a General Course."
+                error: "Select at least one level for the General Course."
             };
         }
 
-        const seen = new Set();
+        const seenLevels = new Set();
 
         for (const group of body.groups) {
-            const departmentId = Number(group.department_id);
             const courseLevel = String(group.level || "");
 
-            if (
-                !Number.isInteger(departmentId) ||
-                departmentId <= 0 ||
-                !/^(100|200|300|400|500)$/.test(courseLevel)
-            ) {
+            if (!/^(100|200|300|400|500)$/.test(courseLevel)) {
                 return {
-                    error: "Every General Course group must have a valid department and level."
+                    error: "Select valid levels for the General Course."
                 };
             }
 
-            const key = `${departmentId}-${courseLevel}`;
-
-            if (seen.has(key)) {
+            if (seenLevels.has(courseLevel)) {
                 return {
-                    error: "A department and level group cannot be added more than once."
+                    error: "A level cannot be selected more than once."
                 };
             }
 
-            seen.add(key);
+            seenLevels.add(courseLevel);
 
             groups.push({
-                department_id: departmentId,
+                department_id: null,
                 level: courseLevel
             });
         }
@@ -151,7 +144,10 @@ function prepareCourseData(body) {
 
     return {
         data: {
-            department_id: groups[0].department_id,
+            department_id: type === "General"
+                ? null
+                : groups[0].department_id,
+
             course_code: String(course_code).trim(),
             course_title: String(course_title).trim(),
             course_unit: Number(course_unit),
@@ -191,7 +187,7 @@ exports.createCourse = (req, res) => {
             ) {
                 return res.status(400).json({
                     success: false,
-                    message: "One of the selected departments does not exist."
+                    message: "The selected department does not exist."
                 });
             }
 
@@ -246,7 +242,7 @@ exports.updateCourse = (req, res) => {
             ) {
                 return res.status(400).json({
                     success: false,
-                    message: "One of the selected departments does not exist."
+                    message: "The selected department does not exist."
                 });
             }
 
