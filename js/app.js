@@ -7,6 +7,7 @@ if (loginForm) {
 
     const username = document.getElementById("username").value.trim();
     const password = document.getElementById("password").value;
+    const role = document.getElementById("loginRole").value;
 
     if (!username || !password) {
       alert("Please enter your username and password.");
@@ -15,13 +16,13 @@ if (loginForm) {
 
     try {
       const response = await fetch(
-          "https://buk-itms-backend.onrender.com/api/auth/login",
+        "https://buk-itms-backend.onrender.com/api/auth/login",
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ username, password }),
+          body: JSON.stringify({ username, password, role }),
         }
       );
 
@@ -34,7 +35,12 @@ if (loginForm) {
         localStorage.setItem("username", data.user.username || username);
 
         alert("Login Successful!");
-        window.location.href = "pages/dashboard.html";
+
+        if (data.user.role === "Lecturer") {
+          window.location.href = "pages/lecturer-dashboard.html";
+        } else {
+          window.location.href = "pages/dashboard.html";
+        }
       } else {
         alert(
           data.message ||
@@ -48,6 +54,92 @@ if (loginForm) {
     }
   });
 }
+
+
+// Lecturer registration
+const registerForm = document.getElementById("registerForm");
+
+if (registerForm) {
+  registerForm.addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    const staff_id = document.getElementById("staffId").value.trim();
+    const email = document.getElementById("lecturerEmail").value.trim();
+    const username = document.getElementById("registerUsername").value.trim();
+    const password = document.getElementById("registerPassword").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
+
+    if (!staff_id || !email || !username || !password || !confirmPassword) {
+      alert("Please complete all registration fields.");
+      return;
+    }
+
+    if (password.length < 8) {
+      alert("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      alert("Passwords do not match.");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        "https://buk-itms-backend.onrender.com/api/auth/register-lecturer",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            staff_id,
+            email,
+            username,
+            password,
+            confirmPassword,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        alert(data.message || "Registration successful. You can now log in.");
+
+        registerForm.reset();
+
+        document.getElementById("registrationSection").style.display = "none";
+        document.getElementById("loginSection").style.display = "block";
+        document.getElementById("loginRole").value = "Lecturer";
+      } else {
+        alert(data.message || "Lecturer registration failed.");
+      }
+    } catch (error) {
+      alert("Unable to connect to the server. Please try again.");
+    }
+  });
+}
+
+
+// Switch between login and registration
+const showRegistration = document.getElementById("showRegistration");
+const showLogin = document.getElementById("showLogin");
+
+if (showRegistration) {
+  showRegistration.addEventListener("click", () => {
+    document.getElementById("loginSection").style.display = "none";
+    document.getElementById("registrationSection").style.display = "block";
+  });
+}
+
+if (showLogin) {
+  showLogin.addEventListener("click", () => {
+    document.getElementById("registrationSection").style.display = "none";
+    document.getElementById("loginSection").style.display = "block";
+  });
+}
+
 
 // Show / Hide Password
 const togglePassword = document.getElementById("togglePassword");
