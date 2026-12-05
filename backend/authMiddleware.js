@@ -30,7 +30,7 @@ exports.authenticateToken = (req, res, next) => {
     }
 
     const sql = `
-      SELECT id, username, role, status
+      SELECT id, username, role, status, lecturer_id
       FROM users
       WHERE id = ?
       LIMIT 1
@@ -79,6 +79,7 @@ exports.authenticateToken = (req, res, next) => {
         id: user.id,
         username: user.username,
         role: role,
+        lecturer_id: user.lecturer_id,
       };
 
       next();
