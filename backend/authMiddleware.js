@@ -1,3 +1,4 @@
+
 const jwt = require("jsonwebtoken");
 const db = require("./config/database");
 
@@ -37,7 +38,7 @@ exports.authenticateToken = (req, res, next) => {
 
     db.query(sql, [decoded.id], (dbError, results) => {
       if (dbError) {
-        console.error("Authentication database check failed.");
+        console.error("Authentication database check failed:", dbError.message);
 
         return res.status(500).json({
           success: false,
@@ -64,10 +65,20 @@ exports.authenticateToken = (req, res, next) => {
         });
       }
 
+      const role =
+        typeof user.role === "string" ? user.role.trim() : "";
+
+      if (role !== "Admin" && role !== "Lecturer") {
+        return res.status(403).json({
+          success: false,
+          message: "Your account does not have a valid access role.",
+        });
+      }
+
       req.user = {
         id: user.id,
         username: user.username,
-        role: user.role,
+        role: role,
       };
 
       next();
@@ -80,6 +91,31 @@ exports.requireAdmin = (req, res, next) => {
     return res.status(403).json({
       success: false,
       message: "Administrator permission is required.",
+    });
+  }
+
+  next();
+};
+
+exports.requireLecturer = (req, res, next) => {
+  if (!req.user || req.user.role !== "Lecturer") {
+    return res.status(403).json({
+      success: false,
+      message: "Lecturer permission is required.",
+    });
+  }
+
+  next();
+};
+
+exports.requireAdminOrLecturer = (req, res, next) => {
+  if (
+    !req.user ||
+    !["Admin", "Lecturer"].includes(req.user.role)
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: "You do not have permission to access this resource.",
     });
   }
 
