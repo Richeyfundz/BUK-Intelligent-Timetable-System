@@ -1,14 +1,20 @@
 
 // =====================================================
-// BUK-ITMS: AI TIMETABLE FRONTEND
+// BUK-ITMS: AI AND MANUAL TIMETABLE MANAGEMENT
 // File: js/ai-timetable.js
 // =====================================================
 
 const API_BASE_URL =
-"https://buk-itms-backend.onrender.com/api";
-const AI_TIMETABLE_URL = `${API_BASE_URL}/ai-timetables`;
+  "https://buk-itms-backend.onrender.com/api";
+
+const AI_TIMETABLE_URL =
+  `${API_BASE_URL}/ai-timetables`;
 
 let generatedTimetable = [];
+let availableCourses = [];
+let availableLecturers = [];
+let availableVenues = [];
+let lecturerAssignments = {};
 
 // =====================================================
 // AUTHENTICATION
@@ -19,6 +25,7 @@ function clearSession() {
   localStorage.removeItem("username");
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+
   window.location.href = "../index.html";
 }
 
@@ -47,11 +54,14 @@ async function readAPIResponse(response) {
     );
   }
 
-  const text = await response.text();
+  const responseText = await response.text();
+
   let result;
 
   try {
-    result = text ? JSON.parse(text) : {};
+    result = responseText
+      ? JSON.parse(responseText)
+      : {};
   } catch {
     throw new Error(
       "The server returned an unexpected response."
@@ -61,7 +71,7 @@ async function readAPIResponse(response) {
   if (!response.ok || result.success === false) {
     const error = new Error(
       result.message ||
-        `Server request failed (${response.status}).`
+      `Request failed (${response.status}).`
     );
 
     error.details = result;
@@ -72,7 +82,7 @@ async function readAPIResponse(response) {
 }
 
 // =====================================================
-// INITIALIZE PAGE
+// PAGE INITIALIZATION
 // =====================================================
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -84,32 +94,505 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
-  const form = document.getElementById("generatorForm");
-  const saveButton = document.getElementById("saveTimetable");
-  const clearButton = document.getElementById("clearTimetable");
-  const csvButton = document.getElementById("downloadCsv");
+  const generatorForm =
+    document.getElementById("generatorForm");
 
-  if (form) {
-    form.addEventListener("submit", generateTimetable);
+  const manualForm =
+    document.getElementById(
+      "adminManualTimetableForm"
+    );
+
+  const saveButton =
+    document.getElementById("saveTimetable");
+
+  const clearButton =
+    document.getElementById("clearTimetable");
+
+  const csvButton =
+    document.getElementById("downloadCsv");
+
+  if (generatorForm) {
+    generatorForm.addEventListener(
+      "submit",
+      generateTimetable
+    );
+  }
+
+  if (manualForm) {
+    manualForm.addEventListener(
+      "submit",
+      createManualTimetable
+    );
   }
 
   if (saveButton) {
-    saveButton.addEventListener("click", saveTimetable);
+    saveButton.addEventListener(
+      "click",
+      saveTimetable
+    );
   }
 
   if (clearButton) {
-    clearButton.addEventListener("click", clearTimetable);
+    clearButton.addEventListener(
+      "click",
+      clearTimetable
+    );
   }
 
   if (csvButton) {
-    csvButton.addEventListener("click", exportCSV);
+    csvButton.addEventListener(
+      "click",
+      exportCSV
+    );
+  }
+
+  const manualDate =
+    document.getElementById("manualDate");
+
+  if (manualDate) {
+    manualDate.addEventListener("change", () => {
+      updateManualDay();
+    });
+  }
+
+  const courseSelect =
+    document.getElementById("manualCourse");
+
+  if (courseSelect) {
+    courseSelect.addEventListener(
+      "change",
+      updateLecturerOptions
+    );
   }
 
   loadStoredTimetable();
+  initializeManualTimetable();
 });
 
 // =====================================================
-// GENERATE TIMETABLE
+// LOAD MANUAL TIMETABLE DROPDOWNS
+// =====================================================
+
+async function initializeManualTimetable() {
+  const form = document.getElementById(
+    "adminManualTimetableForm"
+  );
+
+  if (!form) return;
+
+  let user = {};
+
+  try {
+    user = JSON.parse(
+      localStorage.getItem("user") || "{}"
+    );
+  } catch {
+    user = {};
+  }
+
+  if (
+    String(user.role || "").toLowerCase() !== "admin"
+  ) {
+    form.closest(".settings-card")?.classList.add("d-none");
+    return;
+  }
+
+  try {
+    showMessage(
+      "Loading courses, lecturers and venues...",
+      "info"
+    );
+
+    const headers = getAuthHeaders();
+
+    const responses = await Promise.all([
+      fetch(`${API_BASE_URL}/courses`, { headers }),
+      fetch(`${API_BASE_URL}/lecturers`, { headers }),
+      fetch(`${API_BASE_URL}/venues`, { headers })
+    ]);
+
+    const results = await Promise.all(
+      responses.map(readAPIResponse)
+    );
+
+    availableCourses = results[0].data || [];
+    availableLecturers = results[1].data || [];
+    availableVenues = results[2].data || [];
+
+    if (
+      !Array.isArray(availableCourses) ||
+      !Array.isArray(availableLecturers) ||
+      !Array.isArray(availableVenues)
+    ) {
+      throw new Error(
+        "The server returned invalid dropdown data."
+      );
+    }
+
+    await loadLecturerAssignments();
+
+    populateCourseOptions();
+    populateVenueOptions();
+
+    showMessage(
+      "Manual timetable form is ready.",
+      "success"
+    );
+
+  } catch (error) {
+    console.error(
+      "Manual timetable initialization:",
+      error
+    );
+
+    showMessage(
+      error.message ||
+      "Could not load manual timetable information.",
+      "danger"
+    );
+  }
+}
+
+// =====================================================
+// LOAD LECTURER COURSE ASSIGNMENTS
+// =====================================================
+
+async function loadLecturerAssignments() {
+  lecturerAssignments = {};
+
+  const headers = getAuthHeaders();
+
+  const requests = availableLecturers.map(
+    async (lecturer) => {
+      const response = await fetch(
+        `${API_BASE_URL}/lecturers/${lecturer.id}/courses`,
+        { headers }
+      );
+
+      const result = await readAPIResponse(response);
+
+      lecturerAssignments[lecturer.id] =
+        Array.isArray(result.data)
+          ? result.data.map(Number)
+          : [];
+    }
+  );
+
+  await Promise.all(requests);
+}
+
+// =====================================================
+// POPULATE COURSE DROPDOWN
+// =====================================================
+
+function populateCourseOptions() {
+  const select =
+    document.getElementById("manualCourse");
+
+  if (!select) return;
+
+  select.innerHTML =
+    '<option value="">Select course</option>';
+
+  availableCourses.forEach((course) => {
+    const option = document.createElement("option");
+
+    option.value = course.id;
+
+    option.textContent =
+      `${course.course_code} - ${course.course_title}` +
+      ` (${course.level} Level)`;
+
+    select.appendChild(option);
+  });
+}
+
+// =====================================================
+// POPULATE VENUE DROPDOWN
+// =====================================================
+
+function populateVenueOptions() {
+  const select =
+    document.getElementById("manualVenue");
+
+  if (!select) return;
+
+  select.innerHTML =
+    '<option value="">Select venue</option>';
+
+  availableVenues
+    .filter((venue) =>
+      !venue.status ||
+      String(venue.status).toLowerCase() === "available"
+    )
+    .forEach((venue) => {
+      const option = document.createElement("option");
+
+      option.value = venue.id;
+
+      option.textContent =
+        `${venue.venue_name} (${venue.venue_code})` +
+        ` - Capacity: ${venue.capacity}`;
+
+      select.appendChild(option);
+    });
+}
+
+// =====================================================
+// UPDATE LECTURER DROPDOWN BY COURSE
+// =====================================================
+
+function updateLecturerOptions() {
+  const courseSelect =
+    document.getElementById("manualCourse");
+
+  const lecturerSelect =
+    document.getElementById("manualLecturer");
+
+  if (!courseSelect || !lecturerSelect) return;
+
+  const courseId = Number(courseSelect.value);
+
+  lecturerSelect.innerHTML =
+    '<option value="">Select lecturer</option>';
+
+  if (!courseId) return;
+
+  const assignedLecturers =
+    availableLecturers.filter((lecturer) => {
+      const assigned =
+        lecturerAssignments[lecturer.id] || [];
+
+      return assigned.includes(courseId);
+    });
+
+  assignedLecturers.forEach((lecturer) => {
+    const option = document.createElement("option");
+
+    option.value = lecturer.id;
+
+    option.textContent =
+      `${lecturer.first_name} ${lecturer.last_name}`;
+
+    lecturerSelect.appendChild(option);
+  });
+
+  if (!assignedLecturers.length) {
+    lecturerSelect.innerHTML =
+      '<option value="">No lecturer assigned to this course</option>';
+  }
+}
+
+// =====================================================
+// AUTOMATICALLY SELECT DAY FROM DATE
+// =====================================================
+
+function updateManualDay() {
+  const dateInput =
+    document.getElementById("manualDate");
+
+  const daySelect =
+    document.getElementById("manualDay");
+
+  if (!dateInput || !daySelect || !dateInput.value) {
+    return;
+  }
+
+  const date = new Date(
+    `${dateInput.value}T12:00:00`
+  );
+
+  const days = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+  ];
+
+  daySelect.value = days[date.getDay()];
+}
+
+// =====================================================
+// CREATE MANUAL TIMETABLE
+// =====================================================
+
+async function createManualTimetable(event) {
+  event.preventDefault();
+
+  const form = event.currentTarget;
+
+  const saveButton =
+    document.getElementById("manualSaveBtn");
+
+  const courseId =
+    document.getElementById("manualCourse").value;
+
+  const lecturerId =
+    document.getElementById("manualLecturer").value;
+
+  const venueId =
+    document.getElementById("manualVenue").value;
+
+  const lectureDate =
+    document.getElementById("manualDate").value;
+
+  const day =
+    document.getElementById("manualDay").value;
+
+  const startTime =
+    document.getElementById("manualStart").value;
+
+  const endTime =
+    document.getElementById("manualEnd").value;
+
+  const academicYear =
+    document.getElementById("manualYear").value.trim();
+
+  const session =
+    document.getElementById("manualSession").value;
+
+  if (
+    !courseId ||
+    !lecturerId ||
+    !venueId ||
+    !lectureDate ||
+    !day ||
+    !startTime ||
+    !endTime ||
+    !academicYear
+  ) {
+    showMessage(
+      "Complete all manual timetable fields.",
+      "warning"
+    );
+    return;
+  }
+
+  if (startTime >= endTime) {
+    showMessage(
+      "The end time must be later than the start time.",
+      "warning"
+    );
+    return;
+  }
+
+  if (day === "Saturday" || day === "Sunday") {
+    showMessage(
+      "Lectures can only be scheduled Monday to Friday.",
+      "warning"
+    );
+    return;
+  }
+
+  if (
+    day === "Friday" &&
+    startTime < "14:30" &&
+    endTime > "13:00"
+  ) {
+    showMessage(
+      "Friday lectures must respect the Jumu'ah prayer break.",
+      "warning"
+    );
+    return;
+  }
+
+  if (
+    ["Monday", "Tuesday", "Wednesday", "Thursday"]
+      .includes(day) &&
+    startTime < "14:00" &&
+    endTime > "13:00"
+  ) {
+    showMessage(
+      "Lectures must respect the 1 PM to 2 PM prayer break.",
+      "warning"
+    );
+    return;
+  }
+
+  const selectedLecturer =
+    Number(lecturerId);
+
+  const selectedCourse =
+    Number(courseId);
+
+  const assigned =
+    lecturerAssignments[selectedLecturer] || [];
+
+  if (!assigned.includes(selectedCourse)) {
+    showMessage(
+      "The selected lecturer is not assigned to this course.",
+      "danger"
+    );
+    return;
+  }
+
+  saveButton.disabled = true;
+
+  saveButton.innerHTML =
+    '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/timetables`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          course_id: Number(courseId),
+          lecturer_id: Number(lecturerId),
+          venue_id: Number(venueId),
+          day,
+          lecture_date: lectureDate,
+          start_time: startTime,
+          end_time: endTime,
+          academic_year: academicYear,
+          session
+        })
+      }
+    );
+
+    const result = await readAPIResponse(response);
+
+    showMessage(
+      result.message ||
+      "Manual timetable created successfully.",
+      "success"
+    );
+
+    form.reset();
+
+    document.getElementById("manualYear").value =
+      document.getElementById("academicYear")?.value ||
+      "2026/2027";
+
+    document.getElementById("manualLecturer").innerHTML =
+      '<option value="">Select lecturer</option>';
+
+    await loadSavedTimetable();
+
+  } catch (error) {
+    console.error(
+      "Manual timetable error:",
+      error
+    );
+
+    showMessage(
+      error.message ||
+      "Failed to create manual timetable.",
+      "danger"
+    );
+  } finally {
+    saveButton.disabled = false;
+    saveButton.textContent =
+      "Save Manual Timetable";
+  }
+}
+
+// =====================================================
+// GENERATE AI TIMETABLE
 // =====================================================
 
 async function generateTimetable(event) {
@@ -127,7 +610,12 @@ async function generateTimetable(event) {
   const endDate =
     document.getElementById("endDate").value;
 
-  if (!semester || !academicYear || !startDate || !endDate) {
+  if (
+    !semester ||
+    !academicYear ||
+    !startDate ||
+    !endDate
+  ) {
     showMessage(
       "Please complete all timetable settings.",
       "warning"
@@ -149,15 +637,8 @@ async function generateTimetable(event) {
   const saveButton =
     document.getElementById("saveTimetable");
 
-  if (!generateButton) {
-    showMessage(
-      "The Generate button was not found.",
-      "danger"
-    );
-    return;
-  }
-
   generateButton.disabled = true;
+
   generateButton.innerHTML =
     '<span class="spinner-border spinner-border-sm me-2"></span>Generating...';
 
@@ -168,7 +649,7 @@ async function generateTimetable(event) {
   clearSummary();
 
   showMessage(
-    "Generating the timetable. Please wait...",
+    "Generating timetable. Please wait...",
     "info"
   );
 
@@ -195,31 +676,28 @@ async function generateTimetable(event) {
       timetable = result.data;
     } else if (Array.isArray(result.timetable)) {
       timetable = result.timetable;
-    } else if (Array.isArray(result.generatedTimetable)) {
+    } else if (
+      Array.isArray(result.generatedTimetable)
+    ) {
       timetable = result.generatedTimetable;
-    } else if (Array.isArray(result.generated_timetable)) {
+    } else if (
+      Array.isArray(result.generated_timetable)
+    ) {
       timetable = result.generated_timetable;
     } else if (
       result.data &&
       Array.isArray(result.data.timetable)
     ) {
       timetable = result.data.timetable;
-    } else if (
-      result.data &&
-      Array.isArray(result.data.generatedTimetable)
-    ) {
-      timetable = result.data.generatedTimetable;
     }
 
     if (!Array.isArray(timetable)) {
-      console.error("Unexpected timetable response:", result);
-
       throw new Error(
-        "The backend did not return a timetable array. Check the backend response."
+        "The backend did not return a timetable array."
       );
     }
 
-    if (timetable.length === 0) {
+    if (!timetable.length) {
       generatedTimetable = [];
 
       localStorage.removeItem("generatedTimetable");
@@ -228,16 +706,19 @@ async function generateTimetable(event) {
       clearSummary();
 
       showMessage(
-        "No timetable entries were generated. Check courses, assignments, venues, and dates.",
+        "No timetable entries were generated. Check courses, assignments, venues and dates.",
         "warning"
       );
+
       return;
     }
 
     generatedTimetable = timetable.map((item) => ({
       ...item,
-      academic_year: item.academic_year || academicYear,
-      semester: item.semester || semester
+      academic_year:
+        item.academic_year || academicYear,
+      semester:
+        item.semester || semester
     }));
 
     localStorage.setItem(
@@ -247,10 +728,7 @@ async function generateTimetable(event) {
 
     displayTimetable(generatedTimetable);
 
-    showSummary(
-      generatedTimetable,
-      result.summary || result.data?.summary || null
-    );
+    showSummary(generatedTimetable);
 
     if (saveButton) {
       saveButton.hidden = false;
@@ -260,21 +738,122 @@ async function generateTimetable(event) {
       `Timetable generated successfully: ${generatedTimetable.length} session(s). Review before saving.`,
       "success"
     );
-  } catch (error) {
-    console.error("Generate Timetable Error:", error);
 
-    if (error.details) {
-      console.error("Backend error details:", error.details);
-    }
+  } catch (error) {
+    console.error(
+      "Generate Timetable Error:",
+      error
+    );
 
     showMessage(
-      error.message || "Failed to generate the timetable.",
+      error.message ||
+      "Failed to generate timetable.",
       "danger"
     );
+
   } finally {
     generateButton.disabled = false;
+
     generateButton.innerHTML =
       '<i class="bi bi-magic"></i> Generate Timetable';
+  }
+}
+
+// =====================================================
+// SAVE AI-GENERATED TIMETABLE
+// =====================================================
+
+async function saveTimetable() {
+  if (!generatedTimetable.length) {
+    showMessage(
+      "Generate a timetable before saving.",
+      "warning"
+    );
+    return;
+  }
+
+  const saveButton =
+    document.getElementById("saveTimetable");
+
+  saveButton.disabled = true;
+
+  saveButton.innerHTML =
+    '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+
+  try {
+    const response = await fetch(
+      `${AI_TIMETABLE_URL}/save`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          timetable: generatedTimetable
+        })
+      }
+    );
+
+    const result = await readAPIResponse(response);
+
+    generatedTimetable = [];
+
+    localStorage.removeItem("generatedTimetable");
+
+    saveButton.hidden = true;
+
+    await loadSavedTimetable();
+
+    showMessage(
+      result.message ||
+      "AI-generated timetable saved successfully.",
+      "success"
+    );
+
+  } catch (error) {
+    console.error("Save Timetable Error:", error);
+
+    showMessage(
+      error.message ||
+      "Failed to save timetable.",
+      "danger"
+    );
+
+  } finally {
+    saveButton.disabled = false;
+
+    saveButton.innerHTML =
+      '<i class="bi bi-save"></i> Save Timetable';
+  }
+}
+
+// =====================================================
+// LOAD SAVED TIMETABLES
+// =====================================================
+
+async function loadSavedTimetable() {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/timetables`,
+      {
+        method: "GET",
+        headers: getAuthHeaders()
+      }
+    );
+
+    const result = await readAPIResponse(response);
+
+    const timetable =
+      Array.isArray(result.data)
+        ? result.data
+        : [];
+
+    displayTimetable(timetable);
+    showSummary(timetable);
+
+  } catch (error) {
+    console.error(
+      "Load Saved Timetable Error:",
+      error
+    );
   }
 }
 
@@ -283,20 +862,26 @@ async function generateTimetable(event) {
 // =====================================================
 
 function displayTimetable(timetable) {
-  const tableBody = document.getElementById("timetableTable");
+  const tableBody =
+    document.getElementById("timetableTable");
 
   if (!tableBody) return;
 
   tableBody.innerHTML = "";
 
-  if (!Array.isArray(timetable) || !timetable.length) {
+  if (
+    !Array.isArray(timetable) ||
+    !timetable.length
+  ) {
     tableBody.innerHTML = `
       <tr>
-        <td colspan="6" class="text-center text-secondary py-4">
+        <td colspan="6"
+            class="text-center text-secondary py-4">
           No timetable entries to display.
         </td>
       </tr>
     `;
+
     return;
   }
 
@@ -314,15 +899,18 @@ function displayTimetable(timetable) {
   });
 
   const rows = new Map();
-  const dates = new Set();
 
   sorted.forEach((course) => {
-    const date = normalizeDate(course.lecture_date);
-    const start = normalizeTime(course.start_time);
-    const end = normalizeTime(course.end_time);
-    const key = `${date}|${start}|${end}`;
+    const date =
+      normalizeDate(course.lecture_date);
 
-    dates.add(date);
+    const start =
+      normalizeTime(course.start_time);
+
+    const end =
+      normalizeTime(course.end_time);
+
+    const key = `${date}|${start}|${end}`;
 
     if (!rows.has(key)) {
       rows.set(key, {
@@ -337,7 +925,12 @@ function displayTimetable(timetable) {
     rows.get(key).courses.push(course);
   });
 
-  const scheduleRows = Array.from(rows.values());
+  const scheduleRows =
+    Array.from(rows.values());
+
+  const dates = new Set(
+    scheduleRows.map((row) => row.date)
+  );
 
   dates.forEach((date) => {
     const day = getDayFromDate(date);
@@ -352,7 +945,12 @@ function displayTimetable(timetable) {
         courses: []
       });
     } else if (
-      ["Monday", "Tuesday", "Wednesday", "Thursday"].includes(day)
+      [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday"
+      ].includes(day)
     ) {
       scheduleRows.push({
         date,
@@ -366,9 +964,12 @@ function displayTimetable(timetable) {
   });
 
   scheduleRows.sort((a, b) => {
-    const dateCompare = a.date.localeCompare(b.date);
+    const dateCompare =
+      a.date.localeCompare(b.date);
 
-    if (dateCompare !== 0) return dateCompare;
+    if (dateCompare !== 0) {
+      return dateCompare;
+    }
 
     return a.start.localeCompare(b.start);
   });
@@ -380,6 +981,7 @@ function displayTimetable(timetable) {
       tr.className = "prayer-row";
 
       const cell = document.createElement("td");
+
       cell.colSpan = 6;
 
       cell.textContent =
@@ -389,10 +991,12 @@ function displayTimetable(timetable) {
 
       tr.appendChild(cell);
       tableBody.appendChild(tr);
+
       return;
     }
 
-    const timeCell = document.createElement("td");
+    const timeCell =
+      document.createElement("td");
 
     timeCell.innerHTML = `
       <strong>${escapeHTML(row.day)}</strong>
@@ -407,40 +1011,77 @@ function displayTimetable(timetable) {
 
     tr.appendChild(timeCell);
 
-    const columns = ["100", "200", "300", "400", "other"];
+    const columns = [
+      "100",
+      "200",
+      "300",
+      "400",
+      "other"
+    ];
 
     columns.forEach((column) => {
       const td = document.createElement("td");
 
-      const courses = row.courses.filter((course) => {
-        const level = String(course.level ?? "")
-          .replace(/\s*level/i, "")
-          .trim();
+      const courses = row.courses.filter(
+        (course) => {
+          const level = String(course.level ?? "")
+            .replace(/\s*level/i, "")
+            .trim();
 
-        if (column === "other") {
-          return !["100", "200", "300", "400"].includes(level);
+          if (column === "other") {
+            return ![
+              "100",
+              "200",
+              "300",
+              "400"
+            ].includes(level);
+          }
+
+          return level === column;
         }
-
-        return level === column;
-      });
+      );
 
       if (!courses.length) {
-        td.innerHTML = '<span class="text-muted">—</span>';
+        td.innerHTML =
+          '<span class="text-muted">—</span>';
       } else {
         courses.forEach((course) => {
-          const card = document.createElement("div");
-          card.className = "course-card mb-2";
+          const card =
+            document.createElement("div");
+
+          card.className =
+            "course-card mb-2";
 
           card.innerHTML = `
-            <strong>${escapeHTML(course.course_code || "Course")}</strong>
-            <div>${escapeHTML(course.course_title || course.title || "")}</div>
+            <strong>
+              ${escapeHTML(course.course_code || "Course")}
+            </strong>
+
+            <div>
+              ${escapeHTML(
+                course.course_title ||
+                course.title ||
+                ""
+              )}
+            </div>
+
             <small>
               <i class="bi bi-person"></i>
-              ${escapeHTML(course.lecturer_name || course.lecturer || "Not provided")}
+              ${escapeHTML(
+                course.lecturer_name ||
+                course.lecturer ||
+                "Not provided"
+              )}
             </small>
+
             <small>
               <i class="bi bi-geo-alt"></i>
-              ${escapeHTML(course.venue_name || course.venue_code || course.venue || "Not provided")}
+              ${escapeHTML(
+                course.venue_name ||
+                course.venue_code ||
+                course.venue ||
+                "Not provided"
+              )}
             </small>
           `;
 
@@ -456,25 +1097,40 @@ function displayTimetable(timetable) {
 }
 
 // =====================================================
-// SUMMARY
+// TIMETABLE SUMMARY
 // =====================================================
 
-function showSummary(timetable, serverSummary = null) {
-  const container = document.getElementById("timetableSummary");
+function showSummary(timetable) {
+  const container =
+    document.getElementById("timetableSummary");
 
   if (!container) return;
 
+  if (!Array.isArray(timetable) || !timetable.length) {
+    container.innerHTML = "";
+    return;
+  }
+
   const courses = new Set(
-    timetable.map((item) => item.course_id ?? item.course_code)
+    timetable.map(
+      (item) =>
+        item.course_id ??
+        item.course_code
+    )
   );
 
   const levels = new Set(
-    timetable.map((item) => String(item.level ?? "Other"))
+    timetable.map(
+      (item) => String(item.level ?? "Other")
+    )
   );
 
   const venues = new Set(
     timetable.map(
-      (item) => item.venue_id ?? item.venue_code ?? item.venue_name
+      (item) =>
+        item.venue_id ??
+        item.venue_code ??
+        item.venue_name
     )
   );
 
@@ -508,18 +1164,17 @@ function showSummary(timetable, serverSummary = null) {
           <i class="bi ${stat.icon} me-1"></i>
           ${stat.title}
         </div>
-        <div class="fs-3 fw-bold">${stat.value}</div>
+        <div class="fs-3 fw-bold">
+          ${stat.value}
+        </div>
       </div>
     </div>
   `).join("");
-
-  if (serverSummary) {
-    console.log("Backend timetable summary:", serverSummary);
-  }
 }
 
 function clearSummary() {
-  const container = document.getElementById("timetableSummary");
+  const container =
+    document.getElementById("timetableSummary");
 
   if (container) {
     container.innerHTML = "";
@@ -527,112 +1182,53 @@ function clearSummary() {
 }
 
 // =====================================================
-// SAVE TIMETABLE
+// CLEAR TIMETABLE PREVIEW ONLY
 // =====================================================
 
-async function saveTimetable() {
-  if (!generatedTimetable.length) {
-    showMessage("Generate a timetable before saving.", "warning");
-    return;
-  }
-
-  const saveButton = document.getElementById("saveTimetable");
-
-  if (!saveButton) return;
-
-  saveButton.disabled = true;
-  saveButton.innerHTML =
-    '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
-
-  try {
-    const response = await fetch(`${AI_TIMETABLE_URL}/save`, {
-      method: "POST",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        timetable: generatedTimetable
-      })
-    });
-
-    const result = await readAPIResponse(response);
-
-    showMessage(
-      result.message || "Timetable saved successfully.",
-      "success"
-    );
-
-    saveButton.hidden = true;
-    localStorage.removeItem("generatedTimetable");
-  } catch (error) {
-    console.error("Save Timetable Error:", error);
-
-    showMessage(
-      error.message || "Failed to save the timetable.",
-      "danger"
-    );
-  } finally {
-    saveButton.disabled = false;
-    saveButton.innerHTML =
-      '<i class="bi bi-save"></i> Save Timetable';
-  }
-}
-
-// =====================================================
-// CLEAR PREVIEW
-// =====================================================
-
-async function clearTimetable() {
+function clearTimetable() {
   if (!confirm(
-    "This will permanently clear all saved lecture timetables. Continue?"
+    "Clear the current timetable preview?"
   )) {
     return;
   }
 
-  try {
-    const response = await fetch(
-      `${API_BASE_URL}/timetables/clear`,
-      {
-        method: "DELETE",
-        headers: getAuthHeaders()
-      }
-    );
+  generatedTimetable = [];
 
-    const result = await readAPIResponse(response);
+  localStorage.removeItem("generatedTimetable");
 
-    generatedTimetable = [];
-    localStorage.removeItem("generatedTimetable");
+  displayTimetable([]);
+  clearSummary();
 
-    displayTimetable([]);
-    clearSummary();
+  const saveButton =
+    document.getElementById("saveTimetable");
 
-    const saveButton =
-      document.getElementById("saveTimetable");
-
-    if (saveButton) saveButton.hidden = true;
-
-    showMessage(
-      result.message || "Saved timetables cleared.",
-      "success"
-    );
-  } catch (error) {
-    showMessage(
-      error.message || "Failed to clear saved timetables.",
-      "danger"
-    );
+  if (saveButton) {
+    saveButton.hidden = true;
   }
+
+  showMessage(
+    "Timetable preview cleared. Saved database records were not deleted.",
+    "info"
+  );
 }
+
 // =====================================================
 // RESTORE PREVIOUS PREVIEW
 // =====================================================
 
 function loadStoredTimetable() {
   try {
-    const saved = localStorage.getItem("generatedTimetable");
+    const saved =
+      localStorage.getItem("generatedTimetable");
 
     if (!saved) return;
 
     const parsed = JSON.parse(saved);
 
-    if (!Array.isArray(parsed) || !parsed.length) {
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.length
+    ) {
       localStorage.removeItem("generatedTimetable");
       return;
     }
@@ -642,7 +1238,8 @@ function loadStoredTimetable() {
     displayTimetable(generatedTimetable);
     showSummary(generatedTimetable);
 
-    const saveButton = document.getElementById("saveTimetable");
+    const saveButton =
+      document.getElementById("saveTimetable");
 
     if (saveButton) {
       saveButton.hidden = false;
@@ -652,8 +1249,13 @@ function loadStoredTimetable() {
       "A previous timetable preview was restored.",
       "info"
     );
+
   } catch (error) {
-    console.error("Restore Timetable Error:", error);
+    console.error(
+      "Restore Timetable Error:",
+      error
+    );
+
     localStorage.removeItem("generatedTimetable");
   }
 }
@@ -664,7 +1266,10 @@ function loadStoredTimetable() {
 
 function exportCSV() {
   if (!generatedTimetable.length) {
-    showMessage("Generate a timetable before exporting.", "warning");
+    showMessage(
+      "Generate a timetable before exporting.",
+      "warning"
+    );
     return;
   }
 
@@ -682,24 +1287,30 @@ function exportCSV() {
     "End Time"
   ];
 
-  const rows = generatedTimetable.map((item) => [
-    item.academic_year || "",
-    item.semester || "",
-    item.course_code || "",
-    item.course_title || item.title || "",
-    item.level || "",
-    item.lecturer_name || item.lecturer || "",
-    item.venue_name || item.venue_code || item.venue || "",
-    item.day || "",
-    normalizeDate(item.lecture_date),
-    normalizeTime(item.start_time),
-    normalizeTime(item.end_time)
-  ]);
+  const rows = generatedTimetable.map(
+    (item) => [
+      item.academic_year || "",
+      item.semester || "",
+      item.course_code || "",
+      item.course_title || item.title || "",
+      item.level || "",
+      item.lecturer_name || item.lecturer || "",
+      item.venue_name ||
+        item.venue_code ||
+        item.venue ||
+        "",
+      item.day || "",
+      normalizeDate(item.lecture_date),
+      normalizeTime(item.start_time),
+      normalizeTime(item.end_time)
+    ]
+  );
 
   const csv = [headers, ...rows]
     .map((row) =>
       row.map((value) => {
         const text = String(value ?? "");
+
         return `"${text.replace(/"/g, '""')}"`;
       }).join(",")
     )
@@ -707,22 +1318,29 @@ function exportCSV() {
 
   const blob = new Blob(
     ["\uFEFF" + csv],
-    { type: "text/csv;charset=utf-8;" }
+    {
+      type: "text/csv;charset=utf-8;"
+    }
   );
 
   const url = URL.createObjectURL(blob);
+
   const link = document.createElement("a");
 
   link.href = url;
   link.download = "BUK-ITMS-AI-Timetable.csv";
 
   document.body.appendChild(link);
+
   link.click();
   link.remove();
 
   URL.revokeObjectURL(url);
 
-  showMessage("The CSV export has been prepared.", "success");
+  showMessage(
+    "CSV export prepared successfully.",
+    "success"
+  );
 }
 
 // =====================================================
@@ -730,12 +1348,16 @@ function exportCSV() {
 // =====================================================
 
 function showMessage(message, type = "info") {
-  const box = document.getElementById("statusMessage");
+  const box =
+    document.getElementById("statusMessage");
 
   if (!box) return;
 
-  box.className = `alert alert-${type} status-message`;
+  box.className =
+    `alert alert-${type} status-message`;
+
   box.textContent = message;
+
   box.classList.remove("d-none");
 }
 
@@ -772,10 +1394,13 @@ function normalizeDate(value) {
 function normalizeTime(value) {
   if (!value) return "";
 
-  const match = String(value).match(/^(\d{1,2}):(\d{2})/);
+  const match =
+    String(value).match(/^(\d{1,2}):(\d{2})/);
 
   if (match) {
-    return `${match[1].padStart(2, "0")}:${match[2]}`;
+    return (
+      `${match[1].padStart(2, "0")}:${match[2]}`
+    );
   }
 
   return String(value);
@@ -799,12 +1424,14 @@ function formatTime(value) {
   if (!normalized) return "Time unavailable";
 
   const parts = normalized.split(":");
+
   const hour = Number(parts[0]);
   const minute = parts[1] || "00";
 
   if (Number.isNaN(hour)) return normalized;
 
   const period = hour >= 12 ? "PM" : "AM";
+
   const displayHour = hour % 12 || 12;
 
   return `${displayHour}:${minute} ${period}`;
@@ -812,6 +1439,7 @@ function formatTime(value) {
 
 function getDayFromDate(value) {
   const dateText = normalizeDate(value);
+
   const parts = dateText.split("-");
 
   if (parts.length !== 3) return "";
@@ -838,15 +1466,18 @@ function getDayFromDate(value) {
 // =====================================================
 
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const replacements = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    };
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (character) => {
+      const replacements = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      };
 
-    return replacements[character];
-  });
+      return replacements[character];
+    }
+  );
 }
