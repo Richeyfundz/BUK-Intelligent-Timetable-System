@@ -1,23 +1,14 @@
-// =====================================================
-// BUK-ITMS: EXAM TIMETABLE FRONTEND
-// File: js/exam-timetable.js
-// =====================================================
 
 const API_URL =
-"https://buk-itms-backend.onrender.com/api/exam-timetables";
+  "https://buk-itms-backend.onrender.com/api/exam-timetables";
 
 let generatedExamTimetable = [];
-
-// =====================================================
-// AUTHENTICATION
-// =====================================================
 
 function clearSession() {
   localStorage.removeItem("loggedIn");
   localStorage.removeItem("username");
   localStorage.removeItem("token");
   localStorage.removeItem("user");
-
   window.location.href = "../index.html";
 }
 
@@ -49,7 +40,9 @@ async function apiRequest(url, options = {}) {
 
   if (response.status === 401) {
     clearSession();
-    throw new Error("Your session has expired. Please log in again.");
+    throw new Error(
+      "Your session has expired. Please log in again."
+    );
   }
 
   const text = await response.text();
@@ -58,7 +51,9 @@ async function apiRequest(url, options = {}) {
   try {
     result = text ? JSON.parse(text) : {};
   } catch {
-    throw new Error("The server returned an unexpected response.");
+    throw new Error(
+      "The server returned an unexpected response."
+    );
   }
 
   if (!response.ok || result.success === false) {
@@ -69,10 +64,6 @@ async function apiRequest(url, options = {}) {
 
   return result;
 }
-
-// =====================================================
-// INITIALIZE PAGE
-// =====================================================
 
 document.addEventListener("DOMContentLoaded", () => {
   if (
@@ -98,27 +89,30 @@ document.addEventListener("DOMContentLoaded", () => {
   loadGeneratedExamTimetable();
 });
 
-// =====================================================
-// LOGOUT
-// =====================================================
-
 function logout(event) {
   event?.preventDefault();
   clearSession();
 }
 
-// =====================================================
-// GENERATE EXAM TIMETABLE
-// =====================================================
-
 async function generateExamTimetable() {
-  const semester = document.getElementById("semester").value;
+  const semester =
+    document.getElementById("semester").value;
+
   const academicYear =
     document.getElementById("academicYear").value.trim();
-  const startDate = document.getElementById("startDate").value;
-  const endDate = document.getElementById("endDate").value;
 
-  if (!semester || !academicYear || !startDate || !endDate) {
+  const startDate =
+    document.getElementById("startDate").value;
+
+  const endDate =
+    document.getElementById("endDate").value;
+
+  if (
+    !semester ||
+    !academicYear ||
+    !startDate ||
+    !endDate
+  ) {
     alert(
       "Please select the semester and enter the academic year, start date and end date."
     );
@@ -126,11 +120,14 @@ async function generateExamTimetable() {
   }
 
   if (startDate > endDate) {
-    alert("Exam start date cannot be after exam end date.");
+    alert(
+      "Exam start date cannot be after exam end date."
+    );
     return;
   }
 
-  const button = document.getElementById("generateExamBtn");
+  const button =
+    document.getElementById("generateExamBtn");
 
   if (!button) return;
 
@@ -139,15 +136,18 @@ async function generateExamTimetable() {
     '<span class="spinner-border spinner-border-sm"></span> Generating...';
 
   try {
-    const result = await apiRequest(`${API_URL}/generate`, {
-      method: "POST",
-      body: JSON.stringify({
-        semester,
-        academic_year: academicYear,
-        start_date: startDate,
-        end_date: endDate
-      })
-    });
+    const result = await apiRequest(
+      `${API_URL}/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          semester,
+          academic_year: academicYear,
+          start_date: startDate,
+          end_date: endDate
+        })
+      }
+    );
 
     const data = result.data;
 
@@ -166,7 +166,8 @@ async function generateExamTimetable() {
       JSON.stringify(generatedExamTimetable)
     );
 
-    const summary = result.summary || data?.summary || {};
+    const summary =
+      result.summary || data?.summary || {};
 
     localStorage.setItem(
       "examTimetableSummary",
@@ -182,22 +183,21 @@ async function generateExamTimetable() {
       );
     } else {
       alert(
-        "Examination timetable generated. Please review the dates and days before saving."
+        "Examination timetable generated. Enter the enrolled student count for every course before saving."
       );
     }
   } catch (error) {
     console.error("Exam timetable error:", error);
-    alert(error.message || "Unable to generate examination timetable.");
+    alert(
+      error.message ||
+      "Unable to generate examination timetable."
+    );
   } finally {
     button.disabled = false;
     button.innerHTML =
       '<i class="bi bi-magic me-1"></i>Generate Complete Exam Timetable';
   }
 }
-
-// =====================================================
-// EXAM DATE HELPERS
-// =====================================================
 
 function getExamDate(item) {
   const rawDate =
@@ -236,12 +236,19 @@ function getWeekday(dateString, item) {
   const date = getExamDate(item);
 
   if (!date) {
-    return item.day || item.exam_day || item.weekday ||
-      "Date not provided";
+    return (
+      item.day ||
+      item.exam_day ||
+      item.weekday ||
+      "Date not provided"
+    );
   }
 
-  const [year, month, day] = date.split("-").map(Number);
-  const dateObject = new Date(year, month - 1, day);
+  const [year, month, day] =
+    date.split("-").map(Number);
+
+  const dateObject =
+    new Date(year, month - 1, day);
 
   return dateObject.toLocaleDateString("en-GB", {
     weekday: "long"
@@ -251,8 +258,11 @@ function getWeekday(dateString, item) {
 function formatDate(dateString) {
   if (!dateString) return "Date not provided";
 
-  const [year, month, day] = dateString.split("-").map(Number);
-  const dateObject = new Date(year, month - 1, day);
+  const [year, month, day] =
+    dateString.split("-").map(Number);
+
+  const dateObject =
+    new Date(year, month - 1, day);
 
   if (Number.isNaN(dateObject.getTime())) {
     return escapeHtml(dateString);
@@ -265,9 +275,7 @@ function formatDate(dateString) {
   });
 }
 
-// =====================================================
-// DISPLAY EXAM TIMETABLE
-// =====================================================
+// DISPLAY EXAM TIMETABLE WITH MANUAL ENROLMENT COUNT
 
 function displayExamTimetable() {
   const tableBody =
@@ -280,72 +288,119 @@ function displayExamTimetable() {
   if (!generatedExamTimetable.length) {
     tableBody.innerHTML = `
       <tr>
-        <td colspan="10" class="text-center text-muted py-4">
+        <td colspan="11"
+            class="text-center text-muted py-4">
           No examination timetable generated yet.
         </td>
       </tr>`;
     return;
   }
 
-  const sorted = [...generatedExamTimetable].sort((a, b) => {
-    const dateA = getExamDate(a);
-    const dateB = getExamDate(b);
+  const sorted = [...generatedExamTimetable].sort(
+    (a, b) => {
+      const dateA = getExamDate(a);
+      const dateB = getExamDate(b);
 
-    if (dateA !== dateB) return dateA.localeCompare(dateB);
+      if (dateA !== dateB) {
+        return dateA.localeCompare(dateB);
+      }
 
-    return String(a.start_time || a.startTime || "")
-      .localeCompare(String(b.start_time || b.startTime || ""));
-  });
+      return String(
+        a.start_time || a.startTime || ""
+      ).localeCompare(
+        String(b.start_time || b.startTime || "")
+      );
+    }
+  );
 
   sorted.forEach((item) => {
     const date = getExamDate(item);
     const weekday = getWeekday(date, item);
     const row = document.createElement("tr");
 
-    const level = item.level ?? item.course_level ?? "-";
-    const courseCode = item.course_code ?? item.courseCode ?? "-";
+    const level =
+      item.level ?? item.course_level ?? "-";
+
+    const courseCode =
+      item.course_code ?? item.courseCode ?? "-";
+
     const courseTitle =
       item.course_title ??
       item.course_name ??
       item.courseTitle ??
       "-";
-    const venueName = item.venue_name ?? item.venue ?? "-";
+
+    const venueName =
+      item.venue_name ?? item.venue ?? "-";
+
     const venueCode = item.venue_code ?? "";
-    const startTime = item.start_time ?? item.startTime ?? "";
-    const endTime = item.end_time ?? item.endTime ?? "";
+
+    const startTime =
+      item.start_time ?? item.startTime ?? "";
+
+    const endTime =
+      item.end_time ?? item.endTime ?? "";
+
+    const enrolledStudents =
+      item.enrolled_students ?? "";
 
     row.innerHTML = `
       <td>${escapeHtml(formatDate(date))}</td>
+
       <td>
         <span class="badge bg-info text-dark">
           ${escapeHtml(weekday)}
         </span>
       </td>
+
       <td>
         <span class="badge bg-primary">
           ${escapeHtml(level)} Level
         </span>
       </td>
+
       <td>
         ${escapeHtml(formatTime(startTime))} -
         ${escapeHtml(formatTime(endTime))}
       </td>
-      <td><strong>${escapeHtml(courseCode)}</strong></td>
+
+      <td>
+        <strong>${escapeHtml(courseCode)}</strong>
+      </td>
+
       <td>${escapeHtml(courseTitle)}</td>
+
       <td>
         ${escapeHtml(venueName)}
         ${
           venueCode
-            ? `<small class="text-muted d-block">${escapeHtml(venueCode)}</small>`
+            ? `<small class="text-muted d-block">
+                ${escapeHtml(venueCode)}
+              </small>`
             : ""
         }
       </td>
+
+      <td>
+        <input
+          type="number"
+          class="form-control form-control-sm enrolled-students-input"
+          min="0"
+          step="1"
+          value="${escapeHtml(enrolledStudents)}"
+          placeholder="Enter count"
+          required>
+      </td>
+
       <td>
         <span class="badge bg-success">
-          <i class="bi bi-check-circle"></i> Generated
+          <i class="bi bi-check-circle"></i>
+          Generated
         </span>
       </td>
+
       <td>${escapeHtml(item.session || "-")}</td>
+
       <td>
         <button
           type="button"
@@ -354,6 +409,21 @@ function displayExamTimetable() {
           <i class="bi bi-trash"></i>
         </button>
       </td>`;
+
+    const countInput =
+      row.querySelector(".enrolled-students-input");
+
+    countInput.addEventListener("input", () => {
+      const value = countInput.value;
+
+      item.enrolled_students =
+        value === "" ? "" : Number(value);
+
+      localStorage.setItem(
+        "examGeneratedTimetable",
+        JSON.stringify(generatedExamTimetable)
+      );
+    });
 
     row.querySelector(".remove-exam-btn")
       .addEventListener("click", () => {
@@ -368,10 +438,6 @@ function displayExamTimetable() {
     tableBody.appendChild(row);
   });
 }
-
-// =====================================================
-// REMOVE AN EXAM FROM THE PREVIEW
-// =====================================================
 
 function removeExamRow(index) {
   if (
@@ -393,17 +459,36 @@ function removeExamRow(index) {
   updateExamSummaryAfterRemoval();
 }
 
-// =====================================================
-// SAVE EXAM TIMETABLE
-// =====================================================
-
 async function saveExamTimetable() {
   if (!generatedExamTimetable.length) {
-    alert("Generate an examination timetable first.");
+    alert(
+      "Generate an examination timetable first."
+    );
     return;
   }
 
-  const saveButton = document.getElementById("saveExamBtn");
+  const missingCount =
+    generatedExamTimetable.some((item) => {
+      const value = item.enrolled_students;
+
+      return (
+        value === "" ||
+        value === null ||
+        value === undefined ||
+        !Number.isInteger(Number(value)) ||
+        Number(value) < 0
+      );
+    });
+
+  if (missingCount) {
+    alert(
+      "Enter a valid whole-number student enrolment count for every examination before saving."
+    );
+    return;
+  }
+
+  const saveButton =
+    document.getElementById("saveExamBtn");
 
   if (!saveButton) return;
 
@@ -412,12 +497,15 @@ async function saveExamTimetable() {
     '<span class="spinner-border spinner-border-sm"></span> Saving...';
 
   try {
-    const result = await apiRequest(`${API_URL}/save`, {
-      method: "POST",
-      body: JSON.stringify({
-        timetable: generatedExamTimetable
-      })
-    });
+    const result = await apiRequest(
+      `${API_URL}/save`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          timetable: generatedExamTimetable
+        })
+      }
+    );
 
     alert(
       `Examination timetable saved successfully.\n\n${
@@ -425,8 +513,15 @@ async function saveExamTimetable() {
       } examinations saved.`
     );
   } catch (error) {
-    console.error("Save exam timetable error:", error);
-    alert(error.message || "Unable to save examination timetable.");
+    console.error(
+      "Save exam timetable error:",
+      error
+    );
+
+    alert(
+      error.message ||
+      "Unable to save examination timetable."
+    );
   } finally {
     saveButton.disabled = false;
     saveButton.innerHTML =
@@ -434,17 +529,17 @@ async function saveExamTimetable() {
   }
 }
 
-// =====================================================
-// CLEAR SAVED EXAM TIMETABLE
-// =====================================================
-
 async function clearExamTimetable() {
   const academicYear =
     document.getElementById("academicYear").value.trim();
-  const semester = document.getElementById("semester").value;
+
+  const semester =
+    document.getElementById("semester").value;
 
   if (!academicYear || !semester) {
-    alert("Select the semester and enter the academic year first.");
+    alert(
+      "Select the semester and enter the academic year first."
+    );
     return;
   }
 
@@ -457,13 +552,16 @@ async function clearExamTimetable() {
   }
 
   try {
-    const result = await apiRequest(`${API_URL}/clear`, {
-      method: "DELETE",
-      body: JSON.stringify({
-        academic_year: academicYear,
-        semester
-      })
-    });
+    const result = await apiRequest(
+      `${API_URL}/clear`,
+      {
+        method: "DELETE",
+        body: JSON.stringify({
+          academic_year: academicYear,
+          semester
+        })
+      }
+    );
 
     generatedExamTimetable = [];
 
@@ -475,21 +573,30 @@ async function clearExamTimetable() {
     const summaryBox =
       document.getElementById("examTimetableSummary");
 
-    if (summaryBox) summaryBox.innerHTML = "";
+    if (summaryBox) {
+      summaryBox.innerHTML = "";
+    }
 
-    alert(result.message || "Examination timetable cleared successfully.");
+    alert(
+      result.message ||
+      "Examination timetable cleared successfully."
+    );
   } catch (error) {
-    console.error("Clear exam timetable error:", error);
-    alert(error.message || "Unable to clear examination timetable.");
+    console.error(
+      "Clear exam timetable error:",
+      error
+    );
+
+    alert(
+      error.message ||
+      "Unable to clear examination timetable."
+    );
   }
 }
 
-// =====================================================
-// RESTORE GENERATED EXAM TIMETABLE
-// =====================================================
-
 function loadGeneratedExamTimetable() {
-  const saved = localStorage.getItem("examGeneratedTimetable");
+  const saved =
+    localStorage.getItem("examGeneratedTimetable");
 
   if (!saved) {
     displayExamTimetable();
@@ -523,10 +630,6 @@ function loadGeneratedExamTimetable() {
   }
 }
 
-// =====================================================
-// EXAM TIMETABLE SUMMARY
-// =====================================================
-
 function displayExamSummary(summary = {}) {
   const summaryBox =
     document.getElementById("examTimetableSummary");
@@ -534,14 +637,18 @@ function displayExamSummary(summary = {}) {
   if (!summaryBox) return;
 
   const levels =
-    Array.isArray(summary.levels) && summary.levels.length
+    Array.isArray(summary.levels) &&
+    summary.levels.length
       ? summary.levels
           .map((level) => `${level} Level`)
           .join(", ")
       : [
           ...new Set(
             generatedExamTimetable
-              .map((item) => item.level ?? item.course_level)
+              .map(
+                (item) =>
+                  item.level ?? item.course_level
+              )
               .filter(Boolean)
           )
         ]
@@ -555,7 +662,10 @@ function displayExamSummary(summary = {}) {
           <div class="card-body text-center">
             <i class="bi bi-book fs-3"></i>
             <h4 class="mt-2 mb-0">
-              ${Number(summary.courses ?? generatedExamTimetable.length)}
+              ${Number(
+                summary.courses ??
+                generatedExamTimetable.length
+              )}
             </h4>
             <small class="text-muted">Courses</small>
           </div>
@@ -567,7 +677,10 @@ function displayExamSummary(summary = {}) {
           <div class="card-body text-center">
             <i class="bi bi-calendar-check fs-3"></i>
             <h4 class="mt-2 mb-0">
-              ${Number(summary.examinations ?? generatedExamTimetable.length)}
+              ${Number(
+                summary.examinations ??
+                generatedExamTimetable.length
+              )}
             </h4>
             <small class="text-muted">Examinations</small>
           </div>
@@ -578,7 +691,9 @@ function displayExamSummary(summary = {}) {
         <div class="card border-0 shadow-sm h-100">
           <div class="card-body text-center">
             <i class="bi bi-mortarboard fs-3"></i>
-            <h6 class="mt-2 mb-0">${escapeHtml(levels)}</h6>
+            <h6 class="mt-2 mb-0">
+              ${escapeHtml(levels)}
+            </h6>
             <small class="text-muted">Levels</small>
           </div>
         </div>
@@ -611,16 +726,15 @@ function updateExamSummaryAfterRemoval() {
     levels: [
       ...new Set(
         generatedExamTimetable
-          .map((item) => item.level ?? item.course_level)
+          .map(
+            (item) =>
+              item.level ?? item.course_level
+          )
           .filter(Boolean)
       )
     ]
   });
 }
-
-// =====================================================
-// TIME FORMAT
-// =====================================================
 
 function formatTime(time) {
   if (!time) return "-";
@@ -642,12 +756,10 @@ function formatTime(time) {
   return `${hour}:${minute} ${period}`;
 }
 
-// =====================================================
-// HTML ESCAPING
-// =====================================================
-
 function escapeHtml(value) {
-  if (value === null || value === undefined) return "";
+  if (value === null || value === undefined) {
+    return "";
+  }
 
   return String(value)
     .replace(/&/g, "&amp;")
@@ -658,3 +770,4 @@ function escapeHtml(value) {
 }
 
 window.removeExamRow = removeExamRow;
+
