@@ -3,8 +3,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <title>Courses | BUK Intelligent Timetable Management System</title>
 
@@ -18,12 +17,20 @@
 
   <style>
     #sidebarOpen,
-    #sidebarClose {
+    #sidebarClose,
+    #sidebarOverlay {
       display: none;
     }
 
-    #sidebarOverlay {
+    .general-course-fields {
       display: none;
+    }
+
+    .general-group-row {
+      border: 1px solid #dee2e6;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 10px;
     }
 
     @media (max-width: 767.98px) {
@@ -254,6 +261,7 @@
       </nav>
 
       <div class="container-fluid mt-4">
+
         <div class="card shadow border-0">
           <div class="card-header bg-primary text-white">
             <h5 class="mb-0">
@@ -264,6 +272,7 @@
 
           <div class="card-body">
             <form id="courseForm">
+
               <div class="row">
                 <div class="col-md-3 mb-3">
                   <label for="courseCode" class="form-label">
@@ -300,35 +309,72 @@
                 </div>
 
                 <div class="col-md-2 mb-3">
-                  <label for="courseLevel" class="form-label">
-                    Level
+                  <label for="courseType" class="form-label">
+                    Course Type
                   </label>
                   <select
-                    id="courseLevel"
+                    id="courseType"
                     class="form-select"
                     required>
-                    <option value="100">100</option>
-                    <option value="200">200</option>
-                    <option value="300">300</option>
-                    <option value="400">400</option>
-                    <option value="500">500</option>
+                    <option value="Departmental">Departmental</option>
+                    <option value="General">General Course</option>
                   </select>
                 </div>
               </div>
 
-              <div class="row">
-                <div class="col-md-4 mb-3">
-                  <label for="courseDepartment" class="form-label">
-                    Department
-                  </label>
-                  <select
-                    id="courseDepartment"
-                    class="form-select"
-                    required>
-                    <option value="">Loading departments...</option>
-                  </select>
+              <div id="departmentalFields">
+                <div class="row">
+                  <div class="col-md-4 mb-3">
+                    <label for="courseDepartment" class="form-label">
+                      Department
+                    </label>
+                    <select
+                      id="courseDepartment"
+                      class="form-select">
+                      <option value="">Loading departments...</option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-4 mb-3">
+                    <label for="courseLevel" class="form-label">
+                      Level
+                    </label>
+                    <select
+                      id="courseLevel"
+                      class="form-select">
+                      <option value="100">100</option>
+                      <option value="200">200</option>
+                      <option value="300">300</option>
+                      <option value="400">400</option>
+                      <option value="500">500</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                id="generalCourseFields"
+                class="general-course-fields">
+
+                <div class="alert alert-info">
+                  <i class="bi bi-info-circle"></i>
+                  Select every department and level that should share
+                  this General Course. The system will create one
+                  shared timetable session for all selected groups.
                 </div>
 
+                <div id="generalGroups"></div>
+
+                <button
+                  type="button"
+                  class="btn btn-outline-primary btn-sm"
+                  id="addGeneralGroup">
+                  <i class="bi bi-plus-circle"></i>
+                  Add Department and Level
+                </button>
+              </div>
+
+              <div class="row">
                 <div class="col-md-4 mb-3">
                   <label for="courseSemester" class="form-label">
                     Semester
@@ -348,7 +394,8 @@
                   <button
                     type="submit"
                     class="btn btn-primary w-100">
-                    <i class="bi bi-save"></i> Save Course
+                    <i class="bi bi-save"></i>
+                    Save Course
                   </button>
                 </div>
 
@@ -360,6 +407,7 @@
                   </button>
                 </div>
               </div>
+
             </form>
           </div>
         </div>
@@ -369,6 +417,7 @@
             class="card-header bg-dark text-white
                    d-flex justify-content-between
                    align-items-center gap-3">
+
             <h5 class="mb-0">Course List</h5>
 
             <input
@@ -387,6 +436,8 @@
                     <th>Code</th>
                     <th>Title</th>
                     <th>Unit</th>
+                    <th>Type</th>
+                    <th>Department / Groups</th>
                     <th>Level</th>
                     <th width="170">Actions</th>
                   </tr>
@@ -397,6 +448,7 @@
             </div>
           </div>
         </div>
+
       </div>
     </main>
   </div>
