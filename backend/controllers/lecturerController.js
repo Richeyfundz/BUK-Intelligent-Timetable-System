@@ -315,3 +315,81 @@ exports.assignCourses = (req, res) => {
     }
   );
 };
+
+// GET LOGGED-IN LECTURER PROFILE AND ASSIGNED COURSES
+exports.getMyProfile = (req, res) => {
+  const lecturerId = req.user.lecturer_id;
+
+  if (!lecturerId) {
+    return res.status(404).json({
+      success: false,
+      message: "No lecturer profile is linked to this account. Contact the administrator.",
+    });
+  }
+
+  const sql = `
+    SELECT
+      l.id,
+      l.staff_id,
+      l.first_name,
+      l.last_name,
+      l.email,
+      d.department_name
+    FROM lecturers l
+    LEFT JOIN departments d
+      ON l.department_id = d.id
+    WHERE l.id = ?
+    LIMIT 1
+  `;
+
+  db.query(sql, [lecturerId], (error, results) => {
+    if (error) {
+      console.error("Lecturer profile error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to load lecturer profile.",
+      });
+    }
+
+    if (!results.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Lecturer profile not found.",
+      });
+    }
+
+    const lecturer = results[0];
+
+    const courseSql = `
+      SELECT
+        c.id,
+        c.course_code,
+        c.course_title,
+        c.course_unit,
+        c.level,
+        c.semester
+      FROM course_lecturers cl
+      JOIN courses c ON cl.course_id = c.id
+      WHERE cl.lecturer_id = ?
+      ORDER BY c.level, c.course_code
+    `;
+
+    db.query(courseSql, [lecturerId], (courseError, courses) => {
+      if (courseError) {
+        console.error("Lecturer courses error:", courseError);
+
+        return res.status(500).json({
+          success: false,
+          message: "Failed to load assigned courses.",
+        });
+      }
+
+      res.json({
+        success: true,
+        lecturer,
+        courses,
+      });
+    });
+  });
+};
