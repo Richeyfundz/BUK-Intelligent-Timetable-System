@@ -1,12 +1,4 @@
 
-// Logged-in lecturer's own profile and courses
-router.get(
-  "/me",
-  authenticateToken,
-  requireLecturer,
-  lecturerController.getMyProfile
-);
-
 const express = require("express");
 const router = express.Router();
 
@@ -16,21 +8,39 @@ const lecturerController =
 const {
   authenticateToken,
   requireAdmin,
+  requireLecturer,
 } = require("../authMiddleware");
 
-// Lecturer records
+// LOGGED-IN LECTURER PROFILE AND COURSES
+router.get(
+  "/me",
+  authenticateToken,
+  requireLecturer,
+  lecturerController.getMyProfile
+);
+
+// GET ALL LECTURERS
 router.get(
   "/",
   authenticateToken,
   lecturerController.getAllLecturers
 );
 
+// GET COURSES FOR DROPDOWN
+router.get(
+  "/courses",
+  authenticateToken,
+  lecturerController.getCourses
+);
+
+// GET LECTURER BY ID
 router.get(
   "/:id",
   authenticateToken,
   lecturerController.getLecturerById
 );
 
+// CREATE LECTURER
 router.post(
   "/",
   authenticateToken,
@@ -38,6 +48,7 @@ router.post(
   lecturerController.createLecturer
 );
 
+// UPDATE LECTURER
 router.put(
   "/:id",
   authenticateToken,
@@ -45,6 +56,7 @@ router.put(
   lecturerController.updateLecturer
 );
 
+// DELETE LECTURER
 router.delete(
   "/:id",
   authenticateToken,
@@ -52,19 +64,14 @@ router.delete(
   lecturerController.deleteLecturer
 );
 
-// Course assignments
-router.get(
-  "/courses",
-  authenticateToken,
-  lecturerController.getCourses
-);
-
+// GET ASSIGNED COURSES
 router.get(
   "/:id/courses",
   authenticateToken,
   lecturerController.getAssignedCourses
 );
 
+// SAVE ASSIGNED COURSES
 router.put(
   "/:id/courses",
   authenticateToken,
