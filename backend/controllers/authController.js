@@ -3,6 +3,9 @@ const db = require("../config/database");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
+// ===============================
+// LOGIN
+// ===============================
 exports.login = (req, res) => {
   const { username, password, role } = req.body || {};
 
@@ -136,41 +139,59 @@ exports.login = (req, res) => {
 };
 
 
-// Lecturer self-registration
+// ===============================
+// LECTURER SELF-REGISTRATION
+// Supports both existing and new lecturers.
+// ===============================
 exports.registerLecturer = async (req, res) => {
   const {
     staff_id,
+    first_name,
+    last_name,
+    department_id,
     email,
     username,
     password,
     confirmPassword,
   } = req.body || {};
 
+  const staffId = String(staff_id || "").trim();
+  const firstName = String(first_name || "").trim();
+  const lastName = String(last_name || "").trim();
+  const lecturerEmail = String(email || "").trim().toLowerCase();
+  const lecturerUsername = String(username || "").trim();
+  const departmentId = Number(department_id);
+
   if (
-    !staff_id ||
-    !email ||
-    !username ||
+    !staffId ||
+    !lecturerEmail ||
+    !lecturerUsername ||
     !password ||
     !confirmPassword
   ) {
     return res.status(400).json({
       success: false,
-      message: "All registration fields are required.",
+      message: "Complete all required registration fields.",
     });
   }
 
-  const staffId = String(staff_id).trim();
-  const lecturerEmail = String(email).trim().toLowerCase();
-  const lecturerUsername = String(username).trim();
-
   if (
     staffId.length > 100 ||
+    firstName.length > 100 ||
+    lastName.length > 100 ||
     lecturerEmail.length > 150 ||
     lecturerUsername.length > 100
   ) {
     return res.status(400).json({
       success: false,
       message: "One or more fields are too long.",
+    });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lecturerEmail)) {
+    return res.status(400).json({
+      success: false,
+      message: "Enter a valid email address.",
     });
   }
 
@@ -193,58 +214,136 @@ exports.registerLecturer = async (req, res) => {
   try {
     await connection.beginTransaction();
 
-    const [lecturers] = await connection.query(
-      `SELECT id, first_name, last_name, email
-       FROM lecturers
-       WHERE staff_id = ?
-         AND LOWER(email) = ?
+    // Check whether the username or email already belongs to an account.
+    const [existingUsers] = await connection.query(
+      `SELECT id
+       FROM users
+       WHERE username = ?
+          OR LOWER(email) = ?
        LIMIT 1
        FOR UPDATE`,
-      [staffId, lecturerEmail]
-    );
-
-    if (lecturers.length === 0) {
-      await connection.rollback();
-      return res.status(404).json({
-        success: false,
-        message: "Staff ID and email do not match an existing lecturer record.",
-      });
-    }
-
-    const lecturer = lecturers[0];
-
-    const [linkedUsers] = await connection.query(
-      "SELECT id FROM users WHERE lecturer_id = ? LIMIT 1",
-      [lecturer.id]
-    );
-
-    if (linkedUsers.length > 0) {
-      await connection.rollback();
-      return res.status(409).json({
-        success: false,
-        message: "This lecturer already has a login account. Contact the administrator.",
-      });
-    }
-
-    const [existingUsers] = await connection.query(
-      `SELECT id FROM users
-       WHERE username = ? OR LOWER(email) = ?
-       LIMIT 1`,
       [lecturerUsername, lecturerEmail]
     );
 
     if (existingUsers.length > 0) {
       await connection.rollback();
+
       return res.status(409).json({
         success: false,
-        message: "Username or email is already in use.",
+        message: "Username or email is already registered.",
       });
     }
 
+    // Look for an existing lecturer by Staff ID or email.
+    const [lecturers] = await connection.query(
+      `SELECT id, staff_id, first_name, last_name, email
+       FROM lecturers
+       WHERE staff_id = ?
+          OR LOWER(email) = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [staffId, lecturerEmail]
+    );
+
+    let lecturerId;
+    let finalFirstName;
+    let finalLastName;
+
+    if (lecturers.length > 0) {
+      // Existing lecturer: both Staff ID and email must match.
+      const lecturer = lecturers[0];
+
+      if (
+        lecturer.staff_id !== staffId ||
+        String(lecturer.email || "").trim().toLowerCase() !== lecturerEmail
+      ) {
+        await connection.rollback();
+
+        return res.status(409).json({
+          success: false,
+          message:
+            "Staff ID or email belongs to another lecturer record. Check your details or contact the administrator.",
+        });
+      }
+
+      lecturerId = lecturer.id;
+      finalFirstName = lecturer.first_name;
+      finalLastName = lecturer.last_name;
+
+      // Prevent a second account for the same lecturer.
+      const [linkedUsers] = await connection.query(
+        `SELECT id
+         FROM users
+         WHERE lecturer_id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [lecturerId]
+      );
+
+      if (linkedUsers.length > 0) {
+        await connection.rollback();
+
+        return res.status(409).json({
+          success: false,
+          message:
+            "This lecturer already has a login account. Contact the administrator.",
+        });
+      }
+    } else {
+      // New lecturer: profile information is required.
+      if (!firstName || !lastName || !Number.isInteger(departmentId) || departmentId < 1) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message:
+            "For a new lecturer, enter first name, last name and select a department.",
+        });
+      }
+
+      // Check that the selected department exists.
+      const [departments] = await connection.query(
+        `SELECT id
+         FROM departments
+         WHERE id = ?
+         LIMIT 1`,
+        [departmentId]
+      );
+
+      if (departments.length === 0) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          success: false,
+          message: "The selected department does not exist.",
+        });
+      }
+
+      // Create the lecturer profile.
+      const [lecturerResult] = await connection.query(
+        `INSERT INTO lecturers
+         (department_id, staff_id, first_name, last_name, email)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          departmentId,
+          staffId,
+          firstName,
+          lastName,
+          lecturerEmail,
+        ]
+      );
+
+      lecturerId = lecturerResult.insertId;
+      finalFirstName = firstName;
+      finalLastName = lastName;
+    }
+
+    // Create the linked lecturer login account.
     const hashedPassword = await bcrypt.hash(password, 10);
+
     const fullName = [
-      lecturer.first_name,
-      lecturer.last_name,
+      finalFirstName,
+      finalLastName,
     ].filter(Boolean).join(" ");
 
     await connection.query(
@@ -256,7 +355,7 @@ exports.registerLecturer = async (req, res) => {
         fullName || lecturerUsername,
         lecturerEmail,
         hashedPassword,
-        lecturer.id,
+        lecturerId,
       ]
     );
 
@@ -264,17 +363,30 @@ exports.registerLecturer = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Lecturer account created successfully. You can now log in.",
+      message:
+        "Lecturer registration successful. You can now log in.",
     });
+
   } catch (error) {
     await connection.rollback();
 
-    console.error("Lecturer registration failed:", error.message);
+    console.error("Lecturer registration failed:", error);
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "Username, email, or lecturer account is already registered.",
+        message:
+          "Staff ID, username, email or lecturer account is already registered.",
+      });
+    }
+
+    if (
+      error.code === "ER_NO_REFERENCED_ROW_2" ||
+      error.code === "ER_NO_REFERENCED_ROW"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "The selected department is invalid.",
       });
     }
 
@@ -282,6 +394,7 @@ exports.registerLecturer = async (req, res) => {
       success: false,
       message: "Unable to complete lecturer registration.",
     });
+
   } finally {
     connection.release();
   }
