@@ -20,15 +20,9 @@ exports.login = (req, res) => {
 
   let selectedRole = null;
 
-  if (role !== undefined && role !== null && role !== "") {
-    if (typeof role !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid login type.",
-      });
-    }
-
-    const normalizedRole = role.trim().toLowerCase();
+  if (role) {
+    const normalizedRole =
+      typeof role === "string" ? role.trim().toLowerCase() : "";
 
     if (normalizedRole === "admin") {
       selectedRole = "Admin";
@@ -43,8 +37,6 @@ exports.login = (req, res) => {
   }
 
   if (!process.env.JWT_SECRET) {
-    console.error("Login configuration error: JWT_SECRET is missing.");
-
     return res.status(500).json({
       success: false,
       message: "Login service is temporarily unavailable.",
@@ -61,7 +53,6 @@ exports.login = (req, res) => {
   db.query(sql, [username.trim()], async (err, results) => {
     if (err) {
       console.error("Login database query failed:", err.message);
-
       return res.status(500).json({
         success: false,
         message: "Unable to process login at this time.",
@@ -100,7 +91,7 @@ exports.login = (req, res) => {
       const accountRole =
         typeof user.role === "string" ? user.role.trim() : "";
 
-      if (accountRole !== "Admin" && accountRole !== "Lecturer") {
+      if (!["Admin", "Lecturer"].includes(accountRole)) {
         return res.status(403).json({
           success: false,
           message: "This account does not have a valid access role.",
@@ -135,15 +126,163 @@ exports.login = (req, res) => {
         },
       });
     } catch (error) {
-      console.error(
-        "Login password verification or token generation failed:",
-        error.message
-      );
-
+      console.error("Login verification failed:", error.message);
       return res.status(500).json({
         success: false,
         message: "Unable to process login at this time.",
       });
     }
   });
+};
+
+
+// Lecturer self-registration
+exports.registerLecturer = async (req, res) => {
+  const {
+    staff_id,
+    email,
+    username,
+    password,
+    confirmPassword,
+  } = req.body || {};
+
+  if (
+    !staff_id ||
+    !email ||
+    !username ||
+    !password ||
+    !confirmPassword
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "All registration fields are required.",
+    });
+  }
+
+  const staffId = String(staff_id).trim();
+  const lecturerEmail = String(email).trim().toLowerCase();
+  const lecturerUsername = String(username).trim();
+
+  if (
+    staffId.length > 100 ||
+    lecturerEmail.length > 150 ||
+    lecturerUsername.length > 100
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "One or more fields are too long.",
+    });
+  }
+
+  if (password.length < 8) {
+    return res.status(400).json({
+      success: false,
+      message: "Password must contain at least 8 characters.",
+    });
+  }
+
+  if (password !== confirmPassword) {
+    return res.status(400).json({
+      success: false,
+      message: "Passwords do not match.",
+    });
+  }
+
+  const connection = await db.promise().getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [lecturers] = await connection.query(
+      `SELECT id, first_name, last_name, email
+       FROM lecturers
+       WHERE staff_id = ?
+         AND LOWER(email) = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [staffId, lecturerEmail]
+    );
+
+    if (lecturers.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        success: false,
+        message: "Staff ID and email do not match an existing lecturer record.",
+      });
+    }
+
+    const lecturer = lecturers[0];
+
+    const [linkedUsers] = await connection.query(
+      "SELECT id FROM users WHERE lecturer_id = ? LIMIT 1",
+      [lecturer.id]
+    );
+
+    if (linkedUsers.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({
+        success: false,
+        message: "This lecturer already has a login account. Contact the administrator.",
+      });
+    }
+
+    const [existingUsers] = await connection.query(
+      `SELECT id FROM users
+       WHERE username = ? OR LOWER(email) = ?
+       LIMIT 1`,
+      [lecturerUsername, lecturerEmail]
+    );
+
+    if (existingUsers.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({
+        success: false,
+        message: "Username or email is already in use.",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const fullName = [
+      lecturer.first_name,
+      lecturer.last_name,
+    ].filter(Boolean).join(" ");
+
+    await connection.query(
+      `INSERT INTO users
+       (username, full_name, email, password, role, status, lecturer_id)
+       VALUES (?, ?, ?, ?, 'Lecturer', 'Active', ?)`,
+      [
+        lecturerUsername,
+        fullName || lecturerUsername,
+        lecturerEmail,
+        hashedPassword,
+        lecturer.id,
+      ]
+    );
+
+    await connection.commit();
+
+    return res.status(201).json({
+      success: true,
+      message: "Lecturer account created successfully. You can now log in.",
+    });
+  } catch (error) {
+    await connection.rollback();
+
+    console.error("Lecturer registration failed:", error.message);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        success: false,
+        message: "Username, email, or lecturer account is already registered.",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to complete lecturer registration.",
+    });
+  } finally {
+    connection.release();
+  }
 };
