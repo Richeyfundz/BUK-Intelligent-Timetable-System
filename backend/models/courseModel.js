@@ -1,7 +1,7 @@
 
 const db = require("../config/database");
 
-// Attach department and level groups to course records
+// ATTACH COURSE GROUPS
 const attachGroups = (courses, callback) => {
     if (!courses.length) {
         return callback(null, courses);
@@ -11,10 +11,14 @@ const attachGroups = (courses, callback) => {
     const placeholders = ids.map(() => "?").join(",");
 
     const sql = `
-        SELECT cg.course_id, cg.department_id,
-               d.department_name, cg.level
+        SELECT
+            cg.course_id,
+            cg.department_id,
+            d.department_name,
+            cg.level
         FROM course_groups cg
-        LEFT JOIN departments d ON cg.department_id = d.id
+        LEFT JOIN departments d
+            ON cg.department_id = d.id
         WHERE cg.course_id IN (${placeholders})
         ORDER BY cg.id ASC
     `;
@@ -38,7 +42,8 @@ const attachGroups = (courses, callback) => {
 
         courses.forEach(course => {
             course.groups = grouped[course.id] || [];
-            course.course_type = course.course_type || "Departmental";
+            course.course_type =
+                course.course_type || "Departmental";
         });
 
         callback(null, courses);
@@ -46,18 +51,28 @@ const attachGroups = (courses, callback) => {
 };
 
 // GET ALL COURSES
-exports.getAll = (callback) => {
+exports.getAll = callback => {
     const sql = `
-        SELECT c.id, c.department_id, d.department_name,
-               c.course_code, c.course_title, c.course_unit,
-               c.course_type, c.level, c.semester, c.created_at
+        SELECT
+            c.id,
+            c.department_id,
+            d.department_name,
+            c.course_code,
+            c.course_title,
+            c.course_unit,
+            c.course_type,
+            c.level,
+            c.semester,
+            c.created_at
         FROM courses c
-        LEFT JOIN departments d ON c.department_id = d.id
+        LEFT JOIN departments d
+            ON c.department_id = d.id
         ORDER BY c.id DESC
     `;
 
     db.query(sql, (err, courses) => {
         if (err) return callback(err);
+
         attachGroups(courses || [], callback);
     });
 };
@@ -65,11 +80,20 @@ exports.getAll = (callback) => {
 // GET COURSE BY ID
 exports.getById = (id, callback) => {
     const sql = `
-        SELECT c.id, c.department_id, d.department_name,
-               c.course_code, c.course_title, c.course_unit,
-               c.course_type, c.level, c.semester, c.created_at
+        SELECT
+            c.id,
+            c.department_id,
+            d.department_name,
+            c.course_code,
+            c.course_title,
+            c.course_unit,
+            c.course_type,
+            c.level,
+            c.semester,
+            c.created_at
         FROM courses c
-        LEFT JOIN departments d ON c.department_id = d.id
+        LEFT JOIN departments d
+            ON c.department_id = d.id
         WHERE c.id = ?
     `;
 
@@ -82,36 +106,18 @@ exports.getById = (id, callback) => {
 
         attachGroups(courses, (groupError, result) => {
             if (groupError) return callback(groupError);
+
             callback(null, result[0]);
         });
     });
 };
 
-// CREATE COURSE AND ITS GROUPS
+// CREATE COURSE AND GROUPS
 exports.create = (course, callback) => {
     db.getConnection((connectionError, connection) => {
-        if (connectionError) return callback(connectionError);
-
-        const finish = (err, result) => {
-            if (err) {
-                return connection.rollback(() => {
-                    connection.release();
-                    callback(err);
-                });
-            }
-
-            connection.commit(commitError => {
-                if (commitError) {
-                    return connection.rollback(() => {
-                        connection.release();
-                        callback(commitError);
-                    });
-                }
-
-                connection.release();
-                callback(null, result);
-            });
-        };
+        if (connectionError) {
+            return callback(connectionError);
+        }
 
         connection.beginTransaction(beginError => {
             if (beginError) {
@@ -119,102 +125,137 @@ exports.create = (course, callback) => {
                 return callback(beginError);
             }
 
+            const rollback = error => {
+                connection.rollback(() => {
+                    connection.release();
+                    callback(error);
+                });
+            };
+
             const sql = `
-                INSERT INTO courses
-                (department_id, course_code, course_title,
-                 course_unit, course_type, level, semester)
+                INSERT INTO courses (
+                    department_id,
+                    course_code,
+                    course_title,
+                    course_unit,
+                    course_type,
+                    level,
+                    semester
+                )
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             `;
 
-            connection.query(sql, [
-                course.department_id,
-                course.course_code,
-                course.course_title,
-                course.course_unit,
-                course.course_type,
-                course.level,
-                course.semester
-            ], (insertError, result) => {
-                if (insertError) return finish(insertError);
+            connection.query(
+                sql,
+                [
+                    course.department_id,
+                    course.course_code,
+                    course.course_title,
+                    course.course_unit,
+                    course.course_type,
+                    course.level,
+                    course.semester
+                ],
+                (insertError, result) => {
+                    if (insertError) {
+                        return rollback(insertError);
+                    }
 
-                const groups = course.groups || [];
+                    const groups = course.groups || [];
 
-                const values = groups.map(group => [
-                    result.insertId,
-                    group.department_id,
-                    group.level
-                ]);
+                    if (!groups.length) {
+                        return rollback(
+                            new Error("At least one course level is required.")
+                        );
+                    }
 
-                if (!values.length) {
-                    return finish(
-                        new Error("At least one course group is required.")
+                    const values = groups.map(group => [
+                        result.insertId,
+                        group.department_id,
+                        group.level
+                    ]);
+
+                    connection.query(
+                        `
+                            INSERT INTO course_groups (
+                                course_id,
+                                department_id,
+                                level
+                            )
+                            VALUES ?
+                        `,
+                        [values],
+                        groupError => {
+                            if (groupError) {
+                                return rollback(groupError);
+                            }
+
+                            connection.commit(commitError => {
+                                if (commitError) {
+                                    return rollback(commitError);
+                                }
+
+                                connection.release();
+
+                                callback(null, {
+                                    insertId: result.insertId,
+                                    affectedRows: 1
+                                });
+                            });
+                        }
                     );
                 }
-
-                connection.query(
-                    `INSERT INTO course_groups
-                     (course_id, department_id, level)
-                     VALUES ?`,
-                    [values],
-                    groupError => {
-                        if (groupError) return finish(groupError);
-
-                        finish(null, {
-                            insertId: result.insertId,
-                            affectedRows: 1
-                        });
-                    }
-                );
-            });
+            );
         });
     });
 };
 
-// UPDATE COURSE AND ITS GROUPS
+// UPDATE COURSE AND GROUPS
 exports.update = (id, course, callback) => {
     db.getConnection((connectionError, connection) => {
-        if (connectionError) return callback(connectionError);
-
-        const finish = (err, result) => {
-            if (err) {
-                return connection.rollback(() => {
-                    connection.release();
-                    callback(err);
-                });
-            }
-
-            connection.commit(commitError => {
-                if (commitError) {
-                    return connection.rollback(() => {
-                        connection.release();
-                        callback(commitError);
-                    });
-                }
-
-                connection.release();
-                callback(null, result);
-            });
-        };
+        if (connectionError) {
+            return callback(connectionError);
+        }
 
         connection.beginTransaction(beginError => {
             if (beginError) {
                 connection.release();
                 return callback(beginError);
             }
+
+            const rollback = error => {
+                connection.rollback(() => {
+                    connection.release();
+                    callback(error);
+                });
+            };
 
             connection.query(
                 "SELECT id FROM courses WHERE id = ? FOR UPDATE",
                 [id],
                 (findError, rows) => {
-                    if (findError) return finish(findError);
+                    if (findError) {
+                        return rollback(findError);
+                    }
 
                     if (!rows.length) {
-                        return finish(null, { affectedRows: 0 });
+                        return connection.commit(commitError => {
+                            connection.release();
+
+                            if (commitError) {
+                                return callback(commitError);
+                            }
+
+                            callback(null, {
+                                affectedRows: 0
+                            });
+                        });
                     }
 
                     const sql = `
                         UPDATE courses
-                        SET department_id = ?,
+                        SET
+                            department_id = ?,
                             course_code = ?,
                             course_title = ?,
                             course_unit = ?,
@@ -224,54 +265,79 @@ exports.update = (id, course, callback) => {
                         WHERE id = ?
                     `;
 
-                    connection.query(sql, [
-                        course.department_id,
-                        course.course_code,
-                        course.course_title,
-                        course.course_unit,
-                        course.course_type,
-                        course.level,
-                        course.semester,
-                        id
-                    ], updateError => {
-                        if (updateError) return finish(updateError);
+                    connection.query(
+                        sql,
+                        [
+                            course.department_id,
+                            course.course_code,
+                            course.course_title,
+                            course.course_unit,
+                            course.course_type,
+                            course.level,
+                            course.semester,
+                            id
+                        ],
+                        updateError => {
+                            if (updateError) {
+                                return rollback(updateError);
+                            }
 
-                        connection.query(
-                            "DELETE FROM course_groups WHERE course_id = ?",
-                            [id],
-                            deleteError => {
-                                if (deleteError) return finish(deleteError);
+                            connection.query(
+                                "DELETE FROM course_groups WHERE course_id = ?",
+                                [id],
+                                deleteError => {
+                                    if (deleteError) {
+                                        return rollback(deleteError);
+                                    }
 
-                                const groups = course.groups || [];
+                                    const groups = course.groups || [];
 
-                                const values = groups.map(group => [
-                                    id,
-                                    group.department_id,
-                                    group.level
-                                ]);
+                                    if (!groups.length) {
+                                        return rollback(
+                                            new Error(
+                                                "At least one course level is required."
+                                            )
+                                        );
+                                    }
 
-                                if (!values.length) {
-                                    return finish(
-                                        new Error("At least one course group is required.")
+                                    const values = groups.map(group => [
+                                        id,
+                                        group.department_id,
+                                        group.level
+                                    ]);
+
+                                    connection.query(
+                                        `
+                                            INSERT INTO course_groups (
+                                                course_id,
+                                                department_id,
+                                                level
+                                            )
+                                            VALUES ?
+                                        `,
+                                        [values],
+                                        groupError => {
+                                            if (groupError) {
+                                                return rollback(groupError);
+                                            }
+
+                                            connection.commit(commitError => {
+                                                if (commitError) {
+                                                    return rollback(commitError);
+                                                }
+
+                                                connection.release();
+
+                                                callback(null, {
+                                                    affectedRows: 1
+                                                });
+                                            });
+                                        }
                                     );
                                 }
-
-                                connection.query(
-                                    `INSERT INTO course_groups
-                                     (course_id, department_id, level)
-                                     VALUES ?`,
-                                    [values],
-                                    groupError => {
-                                        if (groupError) return finish(groupError);
-
-                                        finish(null, {
-                                            affectedRows: 1
-                                        });
-                                    }
-                                );
-                            }
-                        );
-                    });
+                            );
+                        }
+                    );
                 }
             );
         });
@@ -283,14 +349,14 @@ exports.delete = (id, callback) => {
     db.getConnection((connectionError, connection) => {
         if (connectionError) return callback(connectionError);
 
-        const rollback = (error) => {
+        const rollback = error => {
             connection.rollback(() => {
                 connection.release();
                 callback(error);
             });
         };
 
-        connection.beginTransaction((beginError) => {
+        connection.beginTransaction(beginError => {
             if (beginError) {
                 connection.release();
                 return callback(beginError);
@@ -304,18 +370,27 @@ exports.delete = (id, callback) => {
 
                     if (!courses.length) {
                         return rollback(
-                            Object.assign(new Error("Course not found"), {
-                                code: "COURSE_NOT_FOUND"
-                            })
+                            Object.assign(
+                                new Error("Course not found"),
+                                { code: "COURSE_NOT_FOUND" }
+                            )
                         );
                     }
 
                     connection.query(
-                        `SELECT
-                            (SELECT COUNT(*) FROM timetables
-                             WHERE course_id = ?) AS lectures,
-                            (SELECT COUNT(*) FROM exam_timetables
-                             WHERE course_id = ?) AS exams`,
+                        `
+                            SELECT
+                                (
+                                    SELECT COUNT(*)
+                                    FROM timetables
+                                    WHERE course_id = ?
+                                ) AS lectures,
+                                (
+                                    SELECT COUNT(*)
+                                    FROM exam_timetables
+                                    WHERE course_id = ?
+                                ) AS exams
+                        `,
                         [id, id],
                         (checkError, rows) => {
                             if (checkError) return rollback(checkError);
@@ -326,16 +401,16 @@ exports.delete = (id, callback) => {
                                 Number(usage.lectures) > 0 ||
                                 Number(usage.exams) > 0
                             ) {
-                                const error = Object.assign(
-                                    new Error("Course is already in use."),
-                                    {
-                                        code: "COURSE_IN_USE",
-                                        lectures: Number(usage.lectures),
-                                        exams: Number(usage.exams)
-                                    }
+                                return rollback(
+                                    Object.assign(
+                                        new Error("Course is already in use."),
+                                        {
+                                            code: "COURSE_IN_USE",
+                                            lectures: Number(usage.lectures),
+                                            exams: Number(usage.exams)
+                                        }
+                                    )
                                 );
-
-                                return rollback(error);
                             }
 
                             connection.query(
