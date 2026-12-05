@@ -41,10 +41,31 @@ async function setupDatabase() {
       course_code VARCHAR(50) NOT NULL UNIQUE,
       course_title VARCHAR(200) NOT NULL,
       course_unit INT,
+      course_type VARCHAR(30) NOT NULL DEFAULT 'Departmental',
       level VARCHAR(20),
       semester VARCHAR(30),
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (department_id) REFERENCES departments(id)
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS course_groups (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      course_id INT NOT NULL,
+      department_id INT NOT NULL,
+      level VARCHAR(20) NOT NULL,
+
+      UNIQUE KEY unique_course_group (
+        course_id,
+        department_id,
+        level
+      ),
+
+      FOREIGN KEY (course_id)
+        REFERENCES courses(id)
+        ON DELETE CASCADE,
+
+      FOREIGN KEY (department_id)
+        REFERENCES departments(id)
     ) ENGINE=InnoDB`,
 
     `CREATE TABLE IF NOT EXISTS lecturers (
@@ -169,6 +190,34 @@ async function setupDatabase() {
     await connection.query(sql);
   }
 
+  // Add course classification to existing databases.
+  const [courseTypeColumns] = await connection.query(`
+    SELECT COLUMN_NAME
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'courses'
+      AND COLUMN_NAME = 'course_type'
+  `);
+
+  if (courseTypeColumns.length === 0) {
+    await connection.query(`
+      ALTER TABLE courses
+      ADD COLUMN course_type VARCHAR(30)
+      NOT NULL DEFAULT 'Departmental'
+      AFTER course_unit
+    `);
+  }
+
+  // Preserve existing courses by recording their current groups.
+  await connection.query(`
+    INSERT IGNORE INTO course_groups
+      (course_id, department_id, level)
+    SELECT id, department_id, level
+    FROM courses
+    WHERE department_id IS NOT NULL
+      AND level IS NOT NULL
+  `);
+
   // Add lecturer account linkage to existing databases.
   const [lecturerColumns] = await connection.query(`
     SELECT COLUMN_NAME
@@ -249,6 +298,7 @@ async function setupDatabase() {
     success: true,
     message: "BUK-ITMS database setup completed successfully.",
     additions: [
+      "General course department and level groups",
       "Manual examination enrolment count",
       "Individual student regular and carryover course records"
     ],
