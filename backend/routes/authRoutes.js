@@ -1,16 +1,25 @@
-
 const express = require("express");
 const router = express.Router();
 
 const {
   login,
   registerLecturer,
+  getRegistrationDepartments
 } = require("../controllers/authController");
 
-// Admin and lecturer login
+// Login
 router.post("/login", login);
 
-// Lecturer self-registration
-router.post("/register-lecturer", registerLecturer);
+// Public department list for registration
+router.get(
+  "/registration-departments",
+  getRegistrationDepartments
+);
+
+// Lecturer registration
+router.post(
+  "/register-lecturer",
+  registerLecturer
+);
 
 module.exports = router;
