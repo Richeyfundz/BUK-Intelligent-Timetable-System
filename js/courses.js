@@ -88,8 +88,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("courseForm")
         ?.addEventListener("reset", resetCourseForm);
 
-    document.getElementById("courseType")
-        ?.addEventListener("change", toggleCourseType);
+    document.getElementById("courseDepartment")
+        ?.addEventListener("change", toggleDepartmentSelection);
 
     document.getElementById("searchCourse")
         ?.addEventListener("input", searchCourse);
@@ -98,7 +98,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         ?.addEventListener("click", logout);
 
     await loadDepartments();
-    toggleCourseType();
+    toggleDepartmentSelection();
     await loadCourses();
 });
 
@@ -112,7 +112,9 @@ async function loadDepartments() {
 
         if (!select) return;
 
-        select.innerHTML = '<option value="">Select Department</option>';
+        select.innerHTML = `
+            <option value="">Select Department</option>
+        `;
 
         departments.forEach(department => {
             const option = document.createElement("option");
@@ -120,6 +122,14 @@ async function loadDepartments() {
             option.textContent = department.department_name;
             select.appendChild(option);
         });
+
+        // General Course is a special dropdown option,
+        // not a real database department.
+        const generalOption = document.createElement("option");
+        generalOption.value = "GENERAL";
+        generalOption.textContent = "General Course";
+        select.appendChild(generalOption);
+
     } catch (error) {
         console.error("Department loading error:", error);
 
@@ -130,47 +140,38 @@ async function loadDepartments() {
     }
 }
 
-// SWITCH COURSE TYPE
-function toggleCourseType() {
-    const type = document.getElementById("courseType").value;
-
-    const departmentalFields =
-        document.getElementById("departmentalFields");
-
-    const generalFields =
-        document.getElementById("generalCourseFields");
-
+// SWITCH BETWEEN DEPARTMENTAL AND GENERAL COURSE
+function toggleDepartmentSelection() {
     const department =
         document.getElementById("courseDepartment");
 
     const level =
         document.getElementById("courseLevel");
 
+    const generalFields =
+        document.getElementById("generalCourseFields");
+
     const generalLevels =
         document.querySelectorAll(".general-level");
 
-    if (type === "General") {
-        departmentalFields.style.display = "none";
-        generalFields.style.display = "block";
+    if (!department || !level || !generalFields) return;
 
-        department.required = false;
+    const isGeneral = department.value === "GENERAL";
+
+    if (isGeneral) {
+        level.disabled = true;
         level.required = false;
 
-        department.disabled = true;
-        level.disabled = true;
+        generalFields.style.display = "block";
 
         generalLevels.forEach(item => {
             item.disabled = false;
         });
     } else {
-        departmentalFields.style.display = "block";
-        generalFields.style.display = "none";
-
-        department.disabled = false;
         level.disabled = false;
-
-        department.required = true;
         level.required = true;
+
+        generalFields.style.display = "none";
 
         generalLevels.forEach(item => {
             item.checked = false;
@@ -187,7 +188,8 @@ function getSelectedGeneralLevels() {
 
 // BUILD COURSE DATA
 function prepareCourseData() {
-    const type = document.getElementById("courseType").value;
+    const departmentValue =
+        document.getElementById("courseDepartment").value;
 
     const courseCode =
         document.getElementById("courseCode").value.trim();
@@ -201,15 +203,37 @@ function prepareCourseData() {
     const semester =
         document.getElementById("courseSemester").value;
 
-    if (!courseCode || !courseTitle || !Number.isInteger(courseUnit) || courseUnit <= 0) {
-        throw new Error("Enter a valid course code, title and course unit.");
+    if (!courseCode || !courseTitle ||
+        !Number.isInteger(courseUnit) || courseUnit <= 0) {
+        throw new Error(
+            "Enter a valid course code, title and course unit."
+        );
     }
+
+    if (!departmentValue) {
+        throw new Error("Select a department or General Course.");
+    }
+
+    const isGeneral = departmentValue === "GENERAL";
 
     let groups = [];
 
-    if (type === "Departmental") {
-        const departmentId =
-            Number(document.getElementById("courseDepartment").value);
+    if (isGeneral) {
+        const levels = getSelectedGeneralLevels();
+
+        if (levels.length === 0) {
+            throw new Error(
+                "Select at least one level for the General Course."
+            );
+        }
+
+        groups = levels.map(level => ({
+            department_id: null,
+            level
+        }));
+
+    } else {
+        const departmentId = Number(departmentValue);
 
         const level =
             document.getElementById("courseLevel").value;
@@ -222,28 +246,21 @@ function prepareCourseData() {
             department_id: departmentId,
             level: String(level)
         }];
-    } else {
-        const levels = getSelectedGeneralLevels();
-
-        if (levels.length === 0) {
-            throw new Error("Select at least one level for the General Course.");
-        }
-
-        groups = levels.map(level => ({
-            department_id: null,
-            level
-        }));
     }
 
     return {
-        department_id: type === "Departmental"
-            ? groups[0].department_id
-            : null,
+        department_id: isGeneral
+            ? null
+            : Number(departmentValue),
 
         course_code: courseCode,
         course_title: courseTitle,
         course_unit: courseUnit,
-        course_type: type,
+
+        course_type: isGeneral
+            ? "General"
+            : "Departmental",
+
         level: groups[0].level,
         semester,
         groups
@@ -287,13 +304,16 @@ async function handleCourseSubmit(event) {
         form.reset();
         delete form.dataset.editId;
 
-        button.innerHTML = '<i class="bi bi-save"></i> Save Course';
+        button.innerHTML =
+            '<i class="bi bi-save"></i> Save Course';
 
-        toggleCourseType();
+        toggleDepartmentSelection();
         await loadCourses();
+
     } catch (error) {
         console.error("Save course error:", error);
         alert("Unable to save course: " + error.message);
+
     } finally {
         button.disabled = false;
     }
@@ -306,13 +326,15 @@ function resetCourseForm() {
     setTimeout(() => {
         delete form.dataset.editId;
 
-        const button = form.querySelector('button[type="submit"]');
+        const button =
+            form.querySelector('button[type="submit"]');
 
         if (button) {
-            button.innerHTML = '<i class="bi bi-save"></i> Save Course';
+            button.innerHTML =
+                '<i class="bi bi-save"></i> Save Course';
         }
 
-        toggleCourseType();
+        toggleDepartmentSelection();
     }, 0);
 }
 
@@ -322,7 +344,9 @@ async function loadCourses() {
 
     table.innerHTML = `
         <tr>
-            <td colspan="7" class="text-center">Loading courses...</td>
+            <td colspan="7" class="text-center">
+                Loading courses...
+            </td>
         </tr>
     `;
 
@@ -335,7 +359,9 @@ async function loadCourses() {
         if (!courses.length) {
             table.innerHTML = `
                 <tr>
-                    <td colspan="7" class="text-center">No courses found.</td>
+                    <td colspan="7" class="text-center">
+                        No courses found.
+                    </td>
                 </tr>
             `;
             return;
@@ -343,26 +369,30 @@ async function loadCourses() {
 
         courses.forEach(course => {
             const row = document.createElement("tr");
-            const groups = Array.isArray(course.groups) ? course.groups : [];
+            const groups = Array.isArray(course.groups)
+                ? course.groups
+                : [];
 
             const levels = groups.length
-                ? [...new Set(groups.map(group => String(group.level)))]
+                ? [...new Set(
+                    groups.map(group => String(group.level))
+                )]
                 : [String(course.level || "")];
 
-            const departmentName =
-                course.course_type === "General"
-                    ? "University-wide"
-                    : (course.department_name || "");
+            const isGeneral = course.course_type === "General";
+
+            const departmentName = isGeneral
+                ? "General Course"
+                : (course.department_name || "");
 
             const values = [
                 course.course_code,
                 course.course_title,
                 course.course_unit,
-                course.course_type === "General"
-                    ? "General Course"
-                    : "Departmental",
+                isGeneral ? "General Course" : "Departmental",
                 departmentName,
-                levels.join(", ") + (levels.length ? " Level" : "")
+                levels.join(", ") +
+                    (levels.length ? " Level" : "")
             ];
 
             values.forEach(value => {
@@ -375,30 +405,41 @@ async function loadCourses() {
 
             const editButton = document.createElement("button");
             editButton.type = "button";
-            editButton.className = "btn btn-warning btn-sm me-1";
-            editButton.innerHTML = '<i class="bi bi-pencil-square"></i>';
+            editButton.className =
+                "btn btn-warning btn-sm me-1";
+            editButton.innerHTML =
+                '<i class="bi bi-pencil-square"></i>';
             editButton.title = "Edit Course";
-            editButton.addEventListener("click", () => editCourse(course.id));
+            editButton.addEventListener(
+                "click",
+                () => editCourse(course.id)
+            );
 
             const deleteButton = document.createElement("button");
             deleteButton.type = "button";
             deleteButton.className = "btn btn-danger btn-sm";
-            deleteButton.innerHTML = '<i class="bi bi-trash"></i>';
+            deleteButton.innerHTML =
+                '<i class="bi bi-trash"></i>';
             deleteButton.title = "Delete Course";
-            deleteButton.addEventListener("click", () => deleteCourse(course.id));
+            deleteButton.addEventListener(
+                "click",
+                () => deleteCourse(course.id)
+            );
 
             actions.append(editButton, deleteButton);
             row.appendChild(actions);
 
             table.appendChild(row);
         });
+
     } catch (error) {
         console.error("Load courses error:", error);
 
         table.innerHTML = `
             <tr>
                 <td colspan="7" class="text-center text-danger">
-                    Unable to load courses: ${escapeHTML(error.message)}
+                    Unable to load courses:
+                    ${escapeHTML(error.message)}
                 </td>
             </tr>
         `;
@@ -425,38 +466,49 @@ async function editCourse(id) {
         document.getElementById("courseSemester").value =
             course.semester || "First";
 
-        document.getElementById("courseType").value =
-            course.course_type || "Departmental";
-
-        const groups = Array.isArray(course.groups) ? course.groups : [];
+        const groups = Array.isArray(course.groups)
+            ? course.groups
+            : [];
 
         if (course.course_type === "General") {
-            document.querySelectorAll(".general-level").forEach(item => {
-                item.checked = groups.some(
-                    group => String(group.level) === item.value
-                );
-            });
+            document.getElementById("courseDepartment").value =
+                "GENERAL";
+
+            document.querySelectorAll(".general-level")
+                .forEach(item => {
+                    item.checked = groups.some(
+                        group =>
+                            String(group.level) === item.value
+                    );
+                });
+
         } else {
             const group = groups[0] || course;
 
             document.getElementById("courseDepartment").value =
-                group.department_id || course.department_id || "";
+                group.department_id ||
+                course.department_id ||
+                "";
 
             document.getElementById("courseLevel").value =
                 group.level || course.level || "100";
         }
 
-        toggleCourseType();
+        toggleDepartmentSelection();
 
         form.dataset.editId = id;
 
-        const button = form.querySelector('button[type="submit"]');
-        button.innerHTML = '<i class="bi bi-save"></i> Update Course';
+        const button =
+            form.querySelector('button[type="submit"]');
+
+        button.innerHTML =
+            '<i class="bi bi-save"></i> Update Course';
 
         form.scrollIntoView({
             behavior: "smooth",
             block: "start"
         });
+
     } catch (error) {
         console.error("Edit course error:", error);
         alert("Unable to load course: " + error.message);
@@ -474,6 +526,7 @@ async function deleteCourse(id) {
 
         alert(result.message || "Course deleted successfully.");
         await loadCourses();
+
     } catch (error) {
         console.error("Delete course error:", error);
         alert("Unable to delete course: " + error.message);
@@ -483,12 +536,16 @@ async function deleteCourse(id) {
 // SEARCH COURSES
 function searchCourse() {
     const keyword =
-        document.getElementById("searchCourse").value.toLowerCase();
+        document.getElementById("searchCourse")
+            .value.toLowerCase();
 
-    document.querySelectorAll("#courseTable tr").forEach(row => {
-        row.style.display =
-            row.textContent.toLowerCase().includes(keyword) ? "" : "none";
-    });
+    document.querySelectorAll("#courseTable tr")
+        .forEach(row => {
+            row.style.display =
+                row.textContent.toLowerCase().includes(keyword)
+                    ? ""
+                    : "none";
+        });
 }
 
 // ESCAPE HTML
