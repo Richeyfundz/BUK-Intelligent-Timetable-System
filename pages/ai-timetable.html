@@ -1,10 +1,9 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <title>AI Timetable | BUK-ITMS</title>
 
@@ -333,6 +332,7 @@
         </p>
       </div>
 
+      <!-- AI GENERATION SETTINGS -->
       <div class="settings-card p-4 mb-4">
         <h5 class="mb-3">Timetable Generation Settings</h5>
 
@@ -422,6 +422,142 @@
         </form>
       </div>
 
+      <!-- MANUAL TIMETABLE FORM -->
+      <div class="settings-card p-4 mb-4">
+
+        <h5 class="mb-3">Manually Add Lecture Timetable</h5>
+
+        <p class="text-muted">
+          Admin can manually schedule a course and select its assigned lecturer.
+        </p>
+
+        <form id="adminManualTimetableForm">
+
+          <div class="row g-3">
+
+            <div class="col-md-6">
+              <label class="form-label" for="manualCourse">
+                Course
+              </label>
+              <select
+                id="manualCourse"
+                class="form-select"
+                required>
+                <option value="">Loading courses...</option>
+              </select>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="manualLecturer">
+                Lecturer
+              </label>
+              <select
+                id="manualLecturer"
+                class="form-select"
+                required>
+                <option value="">Select lecturer</option>
+              </select>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="manualVenue">
+                Venue
+              </label>
+              <select
+                id="manualVenue"
+                class="form-select"
+                required>
+                <option value="">Loading venues...</option>
+              </select>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="manualDate">
+                Lecture Date
+              </label>
+              <input
+                type="date"
+                id="manualDate"
+                class="form-control"
+                required>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="manualDay">
+                Day
+              </label>
+              <select
+                id="manualDay"
+                class="form-select"
+                required>
+                <option value="">Select day</option>
+                <option>Monday</option>
+                <option>Tuesday</option>
+                <option>Wednesday</option>
+                <option>Thursday</option>
+                <option>Friday</option>
+              </select>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="manualStart">
+                Start Time
+              </label>
+              <input
+                type="time"
+                id="manualStart"
+                class="form-control"
+                required>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label" for="manualEnd">
+                End Time
+              </label>
+              <input
+                type="time"
+                id="manualEnd"
+                class="form-control"
+                required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="manualYear">
+                Academic Year
+              </label>
+              <input
+                type="text"
+                id="manualYear"
+                class="form-control"
+                value="2026/2027"
+                required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="manualSession">
+                Session
+              </label>
+              <select
+                id="manualSession"
+                class="form-select">
+                <option value="Lecture">Lecture</option>
+                <option value="Practical">Practical</option>
+                <option value="Tutorial">Tutorial</option>
+              </select>
+            </div>
+
+          </div>
+
+          <button
+            type="submit"
+            class="btn btn-primary mt-3"
+            id="manualSaveBtn">
+            Save Manual Timetable
+          </button>
+
+        </form>
+      </div>
+
       <div
         id="statusMessage"
         class="alert d-none status-message"
@@ -430,6 +566,7 @@
 
       <div id="timetableSummary" class="row g-3 mb-4"></div>
 
+      <!-- GENERATED TIMETABLE -->
       <div class="timetable-card p-3 p-lg-4">
 
         <div
@@ -518,10 +655,12 @@
   document.getElementById("logoutBtn")
     .addEventListener("click", function (event) {
       event.preventDefault();
+
       localStorage.removeItem("loggedIn");
       localStorage.removeItem("username");
       localStorage.removeItem("token");
       localStorage.removeItem("user");
+
       window.location.href = "../index.html";
     });
 </script>
