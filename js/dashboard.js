@@ -1,213 +1,204 @@
 
- // ======================================
- // BUK Intelligent Timetable Management System
- // Dashboard - Railway API Version
- // ======================================
+const API_BASE =
+  "https://buk-itms-backend.onrender.com/api";
 
-const API_BASE_URL =
- "https://buk-itms-backend.onrender.com/api";
+// CHECK LOGIN
+const token = localStorage.getItem("token");
+const user = JSON.parse(localStorage.getItem("user") || "null");
 
-document.addEventListener("DOMContentLoaded", function () {
-  // Login Check
-  if (localStorage.getItem("loggedIn") !== "true") {
-    window.location.href = "../index.html";
-    return;
-  }
+if (
+  !token ||
+  !user ||
+  user.role !== "Lecturer"
+) {
+  window.location.href = "../index.html";
+}
 
-  // Current Date
-  const today = new Date();
+// DATE
+const currentDate = document.getElementById("currentDate");
 
-  const options = {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  };
+if (currentDate) {
+  currentDate.textContent =
+    new Date().toLocaleDateString("en-GB", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric"
+    });
+}
 
-  const currentDate = document.getElementById("currentDate");
-  const todayDate = document.getElementById("todayDate");
-
-  if (currentDate) {
-    currentDate.textContent =
-      today.toLocaleDateString("en-GB", options);
-  }
-
-  if (todayDate) {
-    todayDate.textContent = today.toLocaleDateString();
-  }
-
-  // Load Dashboard Statistics
-  loadStatistics();
-
-  // Logout
-  const logoutBtn = document.getElementById("logoutBtn");
-
-  if (logoutBtn) {
-    logoutBtn.addEventListener("click", logout);
-  }
-});
-
-// ======================================
-// Load Statistics From Railway API
-// ======================================
-
-async function loadStatistics() {
-  const token = localStorage.getItem("token");
-
-  if (!token) {
-    clearSession();
-    window.location.href = "../index.html";
-    return;
-  }
-
-  const requestOptions = {
+// API REQUEST
+async function apiRequest(endpoint) {
+  const response = await fetch(API_BASE + endpoint, {
+    method: "GET",
     headers: {
       Authorization: `Bearer ${token}`,
-    },
-  };
+      "Content-Type": "application/json"
+    }
+  });
 
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || "Unable to load information."
+    );
+  }
+
+  return data;
+}
+
+// DISPLAY MESSAGE
+function showMessage(message, type = "danger") {
+  const container = document.getElementById("pageMessage");
+
+  if (container) {
+    container.innerHTML = `
+      <div class="alert alert-${type}" role="alert">
+        ${message}
+      </div>
+    `;
+  }
+}
+
+// SAFE TEXT
+function safeText(value) {
+  return String(value ?? "-").replace(/[&<>"']/g, character => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    };
+
+    return entities[character];
+  });
+}
+
+// LOAD LECTURER PROFILE AND COURSES
+async function loadLecturerProfile() {
   try {
-    const [
-      facultiesResponse,
-      departmentsResponse,
-      coursesResponse,
-      lecturersResponse,
-      studentsResponse,
-      venuesResponse,
-    ] = await Promise.all([
-      fetch(`${API_BASE_URL}/faculties`, requestOptions),
-      fetch(`${API_BASE_URL}/departments`, requestOptions),
-      fetch(`${API_BASE_URL}/courses`, requestOptions),
-      fetch(`${API_BASE_URL}/lecturers`, requestOptions),
-      fetch(`${API_BASE_URL}/students`, requestOptions),
-      fetch(`${API_BASE_URL}/venues`, requestOptions),
-    ]);
+    const data = await apiRequest("/lecturers/me");
 
-    // Handle expired or invalid sessions
-    const responses = [
-      facultiesResponse,
-      departmentsResponse,
-      coursesResponse,
-      lecturersResponse,
-      studentsResponse,
-      venuesResponse,
-    ];
+    if (!data.success || !data.lecturer) {
+      throw new Error("Lecturer profile was not returned.");
+    }
 
-    if (responses.some((response) => response.status === 401)) {
-      clearSession();
-      window.location.href = "../index.html";
+    const lecturer = data.lecturer;
+    const courses = data.courses || [];
+
+    document.getElementById("lecturerName").textContent =
+      `${lecturer.first_name} ${lecturer.last_name}`;
+
+    document.getElementById("staffId").textContent =
+      lecturer.staff_id || "-";
+
+    document.getElementById("lecturerEmail").textContent =
+      lecturer.email || "-";
+
+    document.getElementById("departmentName").textContent =
+      lecturer.department_name || "-";
+
+    document.getElementById("courseCount").textContent =
+      courses.length;
+
+    const coursesTable =
+      document.getElementById("coursesTable");
+
+    if (!courses.length) {
+      coursesTable.innerHTML = `
+        <tr>
+          <td colspan="4" class="text-center">
+            No courses have been assigned to you yet.
+          </td>
+        </tr>
+      `;
+    } else {
+      coursesTable.innerHTML = courses.map(course => `
+        <tr>
+          <td>${safeText(course.course_code)}</td>
+          <td>${safeText(course.course_title)}</td>
+          <td>${safeText(course.level)}</td>
+          <td>${safeText(course.semester)}</td>
+        </tr>
+      `).join("");
+    }
+
+  } catch (error) {
+    showMessage(error.message);
+  }
+}
+
+// LOAD PERSONAL TEACHING TIMETABLE
+async function loadMyTimetable() {
+  try {
+    const data = await apiRequest("/timetables");
+
+    const timetable = data.data || [];
+    const table = document.getElementById("timetableTable");
+
+    document.getElementById("timetableCount").textContent =
+      timetable.length;
+
+    if (!timetable.length) {
+      table.innerHTML = `
+        <tr>
+          <td colspan="7" class="text-center">
+            No teaching timetable has been assigned to you yet.
+          </td>
+        </tr>
+      `;
       return;
     }
 
-    if (responses.some((response) => response.status === 403)) {
-      throw new Error(
-        "Access denied. Check your account status and permissions."
-      );
-    }
+    table.innerHTML = timetable.map(item => `
+      <tr>
+        <td>
+          ${safeText(item.course_code)}
+          <br>
+          <small>${safeText(item.course_title)}</small>
+        </td>
 
-    if (responses.some((response) => !response.ok)) {
-      throw new Error("Failed to load dashboard data.");
-    }
+        <td>${safeText(item.day)}</td>
+        <td>${safeText(item.lecture_date)}</td>
+        <td>
+          ${safeText(item.start_time)}
+          -
+          ${safeText(item.end_time)}
+        </td>
+        <td>
+          ${safeText(item.venue_name)}
+          (${safeText(item.venue_code)})
+        </td>
+        <td>${safeText(item.level)}</td>
+        <td>${safeText(item.semester)}</td>
+      </tr>
+    `).join("");
 
-    const [
-      facultiesData,
-      departmentsData,
-      coursesData,
-      lecturersData,
-      studentsData,
-      venuesData,
-    ] = await Promise.all(
-      responses.map((response) => response.json())
-    );
-
-    // Get Data Arrays
-    const faculties = getDataArray(facultiesData);
-    const departments = getDataArray(departmentsData);
-    const courses = getDataArray(coursesData);
-    const lecturers = getDataArray(lecturersData);
-    const students = getDataArray(studentsData);
-    const venues = getDataArray(venuesData);
-
-    // Update Dashboard
-    updateCount("facultyCount", faculties.length);
-    updateCount("departmentCount", departments.length);
-    updateCount("courseCount", courses.length);
-    updateCount("lecturerCount", lecturers.length);
-    updateCount("studentCount", students.length);
-    updateCount("venueCount", venues.length);
   } catch (error) {
-    console.error("Dashboard loading error:", error);
-
-    // Show an error instead of misleading zero statistics
-    const counters = [
-      "facultyCount",
-      "departmentCount",
-      "courseCount",
-      "lecturerCount",
-      "studentCount",
-      "venueCount",
-    ];
-
-    counters.forEach((id) => {
-      const element = document.getElementById(id);
-
-      if (element) {
-        element.textContent = "—";
-      }
-    });
+    document.getElementById("timetableTable").innerHTML = `
+      <tr>
+        <td colspan="7" class="text-center text-danger">
+          ${safeText(error.message)}
+        </td>
+      </tr>
+    `;
   }
 }
 
-// ======================================
-// Update Dashboard Counter
-// ======================================
+// LOGOUT
+const logoutBtn = document.getElementById("logoutBtn");
 
-function updateCount(id, count) {
-  const element = document.getElementById(id);
-
-  if (element) {
-    element.textContent = count;
-  }
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", function () {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("loggedIn");
+    localStorage.removeItem("username");
+  });
 }
 
-// ======================================
-// Handle Different API Response Formats
-// ======================================
-
-function getDataArray(response) {
-  if (Array.isArray(response)) {
-    return response;
-  }
-
-  if (response && Array.isArray(response.data)) {
-    return response.data;
-  }
-
-  return [];
-}
-
-// ======================================
-// Clear Login Session
-// ======================================
-
-function clearSession() {
-  localStorage.removeItem("loggedIn");
-  localStorage.removeItem("username");
-  localStorage.removeItem("token");
-  localStorage.removeItem("user");
-}
-
-// ======================================
-// Logout
-// ======================================
-
-function logout(e) {
-  if (e && typeof e.preventDefault === "function") {
-    e.preventDefault();
-  }
-
-  if (confirm("Are you sure you want to logout?")) {
-    clearSession();
-    window.location.href = "../index.html";
-  }
-}
+// LOAD DASHBOARD
+loadLecturerProfile();
+loadMyTimetable();
