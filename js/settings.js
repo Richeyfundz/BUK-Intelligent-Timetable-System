@@ -1,13 +1,14 @@
 
 // =============================================
 // BUK-ITMS SETTINGS MODULE
-// Railway API + MySQL
+// User Management + Lecturer Account Linking
 // =============================================
 
 const API_BASE =
   "https://buk-itms-backend.onrender.com/api";
 
 const USERS_API = `${API_BASE}/users`;
+const LECTURERS_API = `${API_BASE}/lecturers`;
 
 const sidebar = document.getElementById("sidebar");
 const sidebarOpen = document.getElementById("sidebarOpen");
@@ -19,7 +20,14 @@ const userSelect = document.getElementById("userSelect");
 const userMessage = document.getElementById("userMessage");
 const saveUserBtn = document.getElementById("saveUserBtn");
 
+const roleField = document.getElementById("role");
+const fullNameField = document.getElementById("fullName");
+
 let users = [];
+let lecturers = [];
+
+let lecturerSelect = null;
+let lecturerSelectContainer = null;
 
 // =============================================
 // AUTHENTICATION
@@ -34,7 +42,8 @@ function clearSession() {
 
 function checkAuthentication() {
   const token = localStorage.getItem("token");
-  const loggedIn = localStorage.getItem("loggedIn") === "true";
+  const loggedIn =
+    localStorage.getItem("loggedIn") === "true";
 
   if (!token || !loggedIn) {
     clearSession();
@@ -51,6 +60,7 @@ async function apiRequest(url, options = {}) {
   if (!token) {
     clearSession();
     window.location.replace("../index.html");
+
     throw new Error("Session expired. Please log in again.");
   }
 
@@ -69,6 +79,7 @@ async function apiRequest(url, options = {}) {
   });
 
   const responseText = await response.text();
+
   let result = {};
 
   if (responseText) {
@@ -82,6 +93,7 @@ async function apiRequest(url, options = {}) {
   if (response.status === 401) {
     clearSession();
     window.location.replace("../index.html");
+
     throw new Error("Session expired. Please log in again.");
   }
 
@@ -103,6 +115,7 @@ function openSidebarMenu() {
 
   sidebar.classList.add("sidebar-open");
   sidebarOverlay?.classList.add("show");
+
   sidebarOpen?.setAttribute("aria-expanded", "true");
 }
 
@@ -111,6 +124,7 @@ function closeSidebarMenu() {
 
   sidebar.classList.remove("sidebar-open");
   sidebarOverlay?.classList.remove("show");
+
   sidebarOpen?.setAttribute("aria-expanded", "false");
 }
 
@@ -132,6 +146,7 @@ document.getElementById("logoutBtn")?.addEventListener(
   "click",
   function(event) {
     event.preventDefault();
+
     clearSession();
     window.location.replace("../index.html");
   }
@@ -159,7 +174,7 @@ function clearMessage() {
 }
 
 // =============================================
-// USER RESPONSE HANDLING
+// RESPONSE HANDLING
 // =============================================
 
 function extractUsers(result) {
@@ -169,6 +184,192 @@ function extractUsers(result) {
 
   return [];
 }
+
+function extractLecturers(result) {
+  if (Array.isArray(result)) return result;
+  if (Array.isArray(result.data)) return result.data;
+  if (Array.isArray(result.lecturers)) return result.lecturers;
+
+  return [];
+}
+
+// =============================================
+// CREATE LECTURER PROFILE SELECTOR
+// =============================================
+
+function createLecturerSelector() {
+  if (!roleField || lecturerSelect) return;
+
+  lecturerSelectContainer = document.createElement("div");
+
+  lecturerSelectContainer.className = "col-md-6";
+  lecturerSelectContainer.id = "lecturerSelectContainer";
+  lecturerSelectContainer.style.display = "none";
+
+  lecturerSelectContainer.innerHTML = `
+    <label for="lecturerProfileSelect" class="form-label">
+      Select Lecturer Profile
+    </label>
+
+    <select
+      id="lecturerProfileSelect"
+      class="form-select">
+      <option value="">Loading lecturer profiles...</option>
+    </select>
+
+    <small class="text-muted">
+      Select the existing lecturer profile for this account.
+    </small>
+  `;
+
+  const roleColumn = roleField.closest(".col-md-6");
+
+  if (roleColumn) {
+    roleColumn.after(lecturerSelectContainer);
+  } else {
+    roleField.parentElement.appendChild(lecturerSelectContainer);
+  }
+
+  lecturerSelect = document.getElementById(
+    "lecturerProfileSelect"
+  );
+
+  lecturerSelect.addEventListener("change", function() {
+    updateLecturerFullName();
+  });
+}
+
+// =============================================
+// LOAD LECTURER PROFILES
+// =============================================
+
+async function loadLecturers() {
+  if (!lecturerSelect) return;
+
+  lecturerSelect.innerHTML =
+    '<option value="">Loading lecturer profiles...</option>';
+
+  try {
+    const result = await apiRequest(LECTURERS_API);
+
+    lecturers = extractLecturers(result);
+
+    const linkedLecturerIds = new Set(
+      users
+        .filter(user => user.lecturer_id)
+        .map(user => String(user.lecturer_id))
+    );
+
+    lecturerSelect.innerHTML =
+      '<option value="">-- Select Lecturer --</option>';
+
+    lecturers.forEach(function(lecturer) {
+      const option = document.createElement("option");
+
+      option.value = lecturer.id;
+
+      const name = [
+        lecturer.first_name,
+        lecturer.last_name
+      ].filter(Boolean).join(" ");
+
+      const staffId = lecturer.staff_id || "No Staff ID";
+
+      const linked = linkedLecturerIds.has(
+        String(lecturer.id)
+      );
+
+      option.textContent =
+        `${name} (${staffId})${linked ? " - Already linked" : ""}`;
+
+      // Allow the current user to retain their own linked profile.
+      const currentUserId =
+        document.getElementById("userId")?.value;
+
+      const currentUser = users.find(
+        user => String(user.id) === String(currentUserId)
+      );
+
+      const isCurrentLink =
+        currentUser &&
+        String(currentUser.lecturer_id) === String(lecturer.id);
+
+      if (linked && !isCurrentLink) {
+        option.disabled = true;
+      }
+
+      lecturerSelect.appendChild(option);
+    });
+
+    if (lecturers.length === 0) {
+      lecturerSelect.innerHTML =
+        '<option value="">No lecturer profiles found</option>';
+    }
+  } catch (error) {
+    console.error("Load lecturers error:", error);
+
+    lecturerSelect.innerHTML =
+      '<option value="">Unable to load lecturer profiles</option>';
+
+    showMessage(
+      error.message || "Failed to load lecturer profiles.",
+      "danger"
+    );
+  }
+}
+
+// =============================================
+// UPDATE FULL NAME FROM SELECTED LECTURER
+// =============================================
+
+function updateLecturerFullName() {
+  if (!lecturerSelect || !fullNameField) return;
+
+  const lecturer = lecturers.find(
+    item =>
+      String(item.id) === String(lecturerSelect.value)
+  );
+
+  if (!lecturer) return;
+
+  fullNameField.value = [
+    lecturer.first_name,
+    lecturer.last_name
+  ].filter(Boolean).join(" ");
+}
+
+// =============================================
+// ROLE HANDLING
+// =============================================
+
+function updateRoleOptions() {
+  if (!roleField) return;
+
+  roleField.innerHTML = `
+    <option value="Admin">Admin</option>
+    <option value="Lecturer">Lecturer</option>
+  `;
+}
+
+async function handleRoleChange() {
+  const selectedRole = roleField?.value;
+
+  if (!lecturerSelectContainer) return;
+
+  if (selectedRole === "Lecturer") {
+    lecturerSelectContainer.style.display = "";
+
+    await loadLecturers();
+  } else {
+    lecturerSelectContainer.style.display = "none";
+
+    if (lecturerSelect) {
+      lecturerSelect.value = "";
+    }
+  }
+}
+
+roleField?.addEventListener("change", handleRoleChange);
 
 // =============================================
 // LOAD USERS
@@ -192,6 +393,7 @@ async function loadUsers(selectedId = "") {
       const option = document.createElement("option");
 
       option.value = user.id;
+
       option.textContent =
         `${user.username || "User"} - ${user.full_name || ""}`;
 
@@ -231,19 +433,35 @@ async function loadUsers(selectedId = "") {
 function loadSelectedUser() {
   const selectedId = userSelect?.value;
 
-  const user = users.find(function(item) {
-    return String(item.id) === String(selectedId);
-  });
+  const user = users.find(
+    item => String(item.id) === String(selectedId)
+  );
 
   if (!user) return;
 
   document.getElementById("userId").value = user.id;
-  document.getElementById("username").value = user.username || "";
-  document.getElementById("fullName").value = user.full_name || "";
-  document.getElementById("email").value = user.email || "";
+
+  document.getElementById("username").value =
+    user.username || "";
+
+  document.getElementById("fullName").value =
+    user.full_name || "";
+
+  document.getElementById("email").value =
+    user.email || "";
+
   document.getElementById("password").value = "";
-  document.getElementById("role").value = user.role || "Staff";
-  document.getElementById("status").value = user.status || "Active";
+
+  roleField.value = user.role || "Admin";
+
+  document.getElementById("status").value =
+    user.status || "Active";
+
+  handleRoleChange().then(function() {
+    if (lecturerSelect && user.lecturer_id) {
+      lecturerSelect.value = String(user.lecturer_id);
+    }
+  });
 
   if (saveUserBtn) {
     saveUserBtn.innerHTML =
@@ -263,13 +481,29 @@ function startNewUser() {
   userForm?.reset();
 
   const idField = document.getElementById("userId");
-  const roleField = document.getElementById("role");
   const statusField = document.getElementById("status");
 
   if (idField) idField.value = "";
-  if (userSelect) userSelect.value = "";
-  if (roleField) roleField.value = "Staff";
-  if (statusField) statusField.value = "Active";
+
+  if (userSelect) {
+    userSelect.value = "";
+  }
+
+  if (roleField) {
+    roleField.value = "Admin";
+  }
+
+  if (statusField) {
+    statusField.value = "Active";
+  }
+
+  if (lecturerSelect) {
+    lecturerSelect.value = "";
+  }
+
+  if (lecturerSelectContainer) {
+    lecturerSelectContainer.style.display = "none";
+  }
 
   if (saveUserBtn) {
     saveUserBtn.innerHTML =
@@ -300,17 +534,28 @@ userForm?.addEventListener("submit", async function(event) {
   clearMessage();
 
   const id = document.getElementById("userId").value.trim();
-  const password = document.getElementById("password").value;
+
+  const password =
+    document.getElementById("password").value;
+
+  const selectedRole = roleField.value;
 
   const userData = {
-    username: document.getElementById("username").value.trim(),
-    full_name: document.getElementById("fullName").value.trim(),
-    email: document.getElementById("email").value.trim(),
-    role: document.getElementById("role").value,
-    status: document.getElementById("status").value
+    username:
+      document.getElementById("username").value.trim(),
+
+    full_name:
+      fullNameField.value.trim(),
+
+    email:
+      document.getElementById("email").value.trim(),
+
+    role: selectedRole,
+
+    status:
+      document.getElementById("status").value
   };
 
-  // The backend updateUser controller requires ID in the body.
   if (id) {
     userData.id = Number(id);
   }
@@ -324,7 +569,10 @@ userForm?.addEventListener("submit", async function(event) {
     !userData.full_name ||
     !userData.email
   ) {
-    showMessage("Complete all required fields.", "warning");
+    showMessage(
+      "Complete all required fields.",
+      "warning"
+    );
     return;
   }
 
@@ -336,13 +584,49 @@ userForm?.addEventListener("submit", async function(event) {
     return;
   }
 
+  if (!id && selectedRole === "Lecturer") {
+    if (!lecturerSelect?.value) {
+      showMessage(
+        "Select a lecturer profile before creating the account.",
+        "warning"
+      );
+      return;
+    }
+
+    userData.lecturer_id = Number(lecturerSelect.value);
+  }
+
+  if (
+    id &&
+    selectedRole === "Lecturer"
+  ) {
+    const existingUser = users.find(
+      user => String(user.id) === String(id)
+    );
+
+    if (
+      !existingUser ||
+      !existingUser.lecturer_id ||
+      String(existingUser.lecturer_id) !==
+        String(lecturerSelect?.value)
+    ) {
+      showMessage(
+        "Changing or adding a lecturer profile to an existing account is not supported here. Create a new linked Lecturer account instead.",
+        "warning"
+      );
+      return;
+    }
+  }
+
   if (saveUserBtn) {
     saveUserBtn.disabled = true;
   }
 
   try {
     const result = await apiRequest(
-      id ? `${USERS_API}/${encodeURIComponent(id)}` : USERS_API,
+      id
+        ? `${USERS_API}/${encodeURIComponent(id)}`
+        : USERS_API,
       {
         method: id ? "PUT" : "POST",
         body: JSON.stringify(userData)
@@ -466,11 +750,16 @@ document.getElementById("clearBtn")?.addEventListener(
 // =============================================
 
 function initializeSettings() {
-  const currentDate = document.getElementById("currentDate");
+  const currentDate =
+    document.getElementById("currentDate");
 
   if (currentDate) {
-    currentDate.textContent = new Date().toLocaleDateString();
+    currentDate.textContent =
+      new Date().toLocaleDateString();
   }
+
+  createLecturerSelector();
+  updateRoleOptions();
 
   if (checkAuthentication()) {
     loadUsers();
