@@ -10,14 +10,21 @@ const {
   requireAdmin
 } = require("../authMiddleware");
 
-// Retrieve saved timetables
+// Retrieve timetables
 router.get(
   "/",
   authenticateToken,
   timetableController.getTimetables
 );
 
-// Clear saved lecture timetables
+// Admin and Lecturer can create manual timetables
+router.post(
+  "/",
+  authenticateToken,
+  timetableController.createTimetable
+);
+
+// Only Admin can clear all timetables
 router.delete(
   "/clear",
   authenticateToken,
