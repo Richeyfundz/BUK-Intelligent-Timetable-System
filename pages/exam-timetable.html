@@ -11,9 +11,11 @@
   <link
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     rel="stylesheet">
+
   <link
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
     rel="stylesheet">
+
   <link rel="stylesheet" href="../css/style.css">
 
   <style>
@@ -136,6 +138,7 @@
 
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-header text-center">
+
       <button
         type="button"
         id="sidebarClose"
@@ -159,66 +162,79 @@
           <i class="bi bi-speedometer2 me-2"></i>Dashboard
         </a>
       </li>
+
       <li>
         <a href="faculty.html">
           <i class="bi bi-diagram-3 me-2"></i>Faculties
         </a>
       </li>
+
       <li>
         <a href="departments.html">
           <i class="bi bi-building me-2"></i>Departments
         </a>
       </li>
+
       <li>
         <a href="courses.html">
           <i class="bi bi-book me-2"></i>Courses
         </a>
       </li>
+
       <li>
         <a href="lecturers.html">
           <i class="bi bi-person-workspace me-2"></i>Lecturers
         </a>
       </li>
+
       <li>
         <a href="students.html">
           <i class="bi bi-mortarboard me-2"></i>Students
         </a>
       </li>
+
       <li>
         <a href="venues.html">
           <i class="bi bi-bank me-2"></i>Venues
         </a>
       </li>
+
       <li>
         <a href="ai-timetable.html">
           <i class="bi bi-cpu me-2"></i>AI Timetable
         </a>
       </li>
+
       <li class="active">
         <a href="exam-timetable.html">
           <i class="bi bi-calendar-check me-2"></i>Exam Timetable
         </a>
       </li>
+
       <li>
         <a href="reports.html">
           <i class="bi bi-bar-chart me-2"></i>Reports
         </a>
       </li>
+
       <li>
         <a href="settings.html">
           <i class="bi bi-gear me-2"></i>Settings
         </a>
       </li>
+
       <li>
         <a href="about-system.html">
           <i class="bi bi-info-circle me-2"></i>About System
         </a>
       </li>
+
       <li>
         <a href="about-developer.html">
           <i class="bi bi-person-badge me-2"></i>About Developer
         </a>
       </li>
+
       <li>
         <a href="../index.html" id="logoutBtn">
           <i class="bi bi-box-arrow-left me-2"></i>Logout
@@ -230,6 +246,7 @@
   <div id="sidebarOverlay"></div>
 
   <main class="main-content">
+
     <nav class="topbar">
       <button
         type="button"
@@ -242,7 +259,10 @@
       </button>
 
       <div>
-        <h4 class="mb-0 fw-bold">Examination Timetable</h4>
+        <h4 class="mb-0 fw-bold">
+          Examination Timetable
+        </h4>
+
         <small class="text-muted">
           AI-Assisted Examination Scheduling
         </small>
@@ -256,6 +276,7 @@
           <h5 class="fw-bold">
             Generate Complete Examination Timetable
           </h5>
+
           <p class="text-muted mb-0">
             Generate examination schedules across eligible
             course levels. Every examination should display
@@ -265,6 +286,7 @@
       </div>
 
       <div class="card border-0 shadow-sm mb-4">
+
         <div class="card-header bg-white py-3">
           <h5 class="mb-0 fw-bold">
             <i class="bi bi-sliders me-2"></i>
@@ -273,12 +295,20 @@
         </div>
 
         <div class="card-body">
+
           <div class="row g-3">
+
             <div class="col-md-3">
-              <label for="semester" class="form-label fw-semibold">
+              <label
+                for="semester"
+                class="form-label fw-semibold">
                 Semester
               </label>
-              <select id="semester" class="form-select" required>
+
+              <select
+                id="semester"
+                class="form-select"
+                required>
                 <option value="">Select Semester</option>
                 <option value="First">First Semester</option>
                 <option value="Second">Second Semester</option>
@@ -291,6 +321,7 @@
                 class="form-label fw-semibold">
                 Academic Year
               </label>
+
               <input
                 type="text"
                 id="academicYear"
@@ -301,9 +332,12 @@
             </div>
 
             <div class="col-md-3">
-              <label for="startDate" class="form-label fw-semibold">
+              <label
+                for="startDate"
+                class="form-label fw-semibold">
                 Exam Start Date
               </label>
+
               <input
                 type="date"
                 id="startDate"
@@ -312,18 +346,23 @@
             </div>
 
             <div class="col-md-3">
-              <label for="endDate" class="form-label fw-semibold">
+              <label
+                for="endDate"
+                class="form-label fw-semibold">
                 Exam End Date
               </label>
+
               <input
                 type="date"
                 id="endDate"
                 class="form-control"
                 required>
             </div>
+
           </div>
 
           <div class="d-flex flex-wrap gap-2 mt-4">
+
             <button
               id="generateExamBtn"
               type="button"
@@ -347,45 +386,69 @@
               <i class="bi bi-trash me-1"></i>
               Clear Saved Timetable
             </button>
+
           </div>
         </div>
       </div>
 
       <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
+
           <h6 class="fw-bold">
             <i class="bi bi-shield-check text-success me-2"></i>
             Examination Scheduling Rules
           </h6>
+
           <ul class="mb-0">
-            <li>Eligible course levels are scheduled together.</li>
-            <li>Examinations should be scheduled Monday to Friday.</li>
-            <li>Each course receives one examination slot.</li>
-            <li>A venue cannot host two exams at the same time.</li>
-            <li>A level cannot have two exams at the same time.</li>
+            <li>
+              Eligible course levels are scheduled together.
+            </li>
+            <li>
+              Examinations should be scheduled Monday to Friday.
+            </li>
+            <li>
+              Each course receives one examination slot.
+            </li>
+            <li>
+              A venue cannot host two exams at the same time.
+            </li>
+            <li>
+              A level cannot have two exams at the same time.
+            </li>
           </ul>
+
         </div>
       </div>
 
-      <div id="examTimetableSummary" class="mb-4"></div>
+      <div
+        id="examTimetableSummary"
+        class="mb-4">
+      </div>
 
       <div class="card border-0 shadow-sm">
+
         <div class="card-header bg-white py-3">
+
           <h5 class="mb-1 fw-bold">
             <i class="bi bi-calendar3 me-2"></i>
             Generated Examination Timetable
           </h5>
+
           <small class="text-muted">
-            Exam dates and weekdays are displayed separately
-            for easy reading.
+            Enter the number of students enrolled in each
+            course before saving the examination timetable.
           </small>
+
         </div>
 
         <div class="card-body p-0">
+
           <div class="table-responsive">
+
             <table
               class="table table-hover table-bordered
                      align-middle mb-0">
+
               <thead class="table-dark">
                 <tr>
                   <th>Exam Date</th>
@@ -395,6 +458,7 @@
                   <th>Course</th>
                   <th>Course Title</th>
                   <th>Venue</th>
+                  <th>Enrolled Students</th>
                   <th>Status</th>
                   <th>Session</th>
                   <th>Action</th>
@@ -404,15 +468,19 @@
               <tbody id="examTimetableTable">
                 <tr>
                   <td
-                    colspan="10"
+                    colspan="11"
                     class="text-center text-muted py-5">
+
                     <i
                       class="bi bi-calendar2-x fs-1 d-block mb-3">
                     </i>
+
                     No examination timetable generated yet.
+
                   </td>
                 </tr>
               </tbody>
+
             </table>
           </div>
         </div>
@@ -427,38 +495,73 @@
 </script>
 
 <script>
-  const sidebar = document.getElementById("sidebar");
-  const openBtn = document.getElementById("sidebarOpen");
-  const closeBtn = document.getElementById("sidebarClose");
-  const overlay = document.getElementById("sidebarOverlay");
+  const sidebar =
+    document.getElementById("sidebar");
+
+  const openBtn =
+    document.getElementById("sidebarOpen");
+
+  const closeBtn =
+    document.getElementById("sidebarClose");
+
+  const overlay =
+    document.getElementById("sidebarOverlay");
 
   function openSidebar() {
     sidebar.classList.add("sidebar-open");
     overlay.classList.add("show");
-    openBtn.setAttribute("aria-expanded", "true");
+
+    openBtn.setAttribute(
+      "aria-expanded",
+      "true"
+    );
   }
 
   function closeSidebar() {
     sidebar.classList.remove("sidebar-open");
     overlay.classList.remove("show");
-    openBtn.setAttribute("aria-expanded", "false");
+
+    openBtn.setAttribute(
+      "aria-expanded",
+      "false"
+    );
   }
 
-  openBtn.addEventListener("click", openSidebar);
-  closeBtn.addEventListener("click", closeSidebar);
-  overlay.addEventListener("click", closeSidebar);
+  openBtn.addEventListener(
+    "click",
+    openSidebar
+  );
 
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") {
-      closeSidebar();
+  closeBtn.addEventListener(
+    "click",
+    closeSidebar
+  );
+
+  overlay.addEventListener(
+    "click",
+    closeSidebar
+  );
+
+  document.addEventListener(
+    "keydown",
+    function (event) {
+      if (event.key === "Escape") {
+        closeSidebar();
+      }
     }
-  });
+  );
 
-  document.querySelectorAll("#sidebar a").forEach(function (link) {
-    link.addEventListener("click", closeSidebar);
-  });
+  document
+    .querySelectorAll("#sidebar a")
+    .forEach(function (link) {
+      link.addEventListener(
+        "click",
+        closeSidebar
+      );
+    });
 
-  document.getElementById("logoutBtn")
+  document
+    .getElementById("logoutBtn")
     ?.addEventListener("click", function () {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
@@ -468,5 +571,6 @@
 </script>
 
 <script src="../js/exam-timetable.js"></script>
+
 </body>
 </html>
