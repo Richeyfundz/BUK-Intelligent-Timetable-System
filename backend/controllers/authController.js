@@ -399,3 +399,27 @@ exports.registerLecturer = async (req, res) => {
     connection.release();
   }
 };
+// PUBLIC: LOAD DEPARTMENTS FOR LECTURER REGISTRATION
+exports.getRegistrationDepartments = (req, res) => {
+  const sql = `
+    SELECT id, department_name
+    FROM departments
+    ORDER BY department_name ASC
+  `;
+
+  db.query(sql, (err, results) => {
+    if (err) {
+      console.error("Registration departments error:", err);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load departments."
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: results
+    });
+  });
+};
