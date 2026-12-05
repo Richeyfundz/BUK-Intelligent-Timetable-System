@@ -1,4 +1,12 @@
 
+// Logged-in lecturer's own profile and courses
+router.get(
+  "/me",
+  authenticateToken,
+  requireLecturer,
+  lecturerController.getMyProfile
+);
+
 const express = require("express");
 const router = express.Router();
 
