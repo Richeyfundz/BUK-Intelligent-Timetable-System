@@ -1,3 +1,4 @@
+
 const db = require("../config/database");
 const bcrypt = require("bcryptjs");
 
@@ -7,9 +8,18 @@ const bcrypt = require("bcryptjs");
 
 exports.getUsers = (req, res) => {
   const sql = `
-    SELECT id, username, full_name, email, role, status
-    FROM users
-    ORDER BY id ASC
+    SELECT
+      u.id,
+      u.username,
+      u.full_name,
+      u.email,
+      u.role,
+      u.status,
+      u.lecturer_id,
+      l.staff_id
+    FROM users u
+    LEFT JOIN lecturers l ON u.lecturer_id = l.id
+    ORDER BY u.id ASC
   `;
 
   db.query(sql, (err, results) => {
@@ -18,13 +28,13 @@ exports.getUsers = (req, res) => {
 
       return res.status(500).json({
         success: false,
-        message: "Failed to load users.",
+        message: "Failed to load users."
       });
     }
 
     res.json({
       success: true,
-      data: results,
+      data: results
     });
   });
 };
@@ -34,76 +44,199 @@ exports.getUsers = (req, res) => {
 // =====================================================
 
 exports.createUser = async (req, res) => {
-  const { username, full_name, email, password, role, status } = req.body;
+  const {
+    username,
+    full_name,
+    email,
+    password,
+    role,
+    status,
+    lecturer_id
+  } = req.body || {};
 
-  if (!username || !full_name || !email || !password) {
+  if (!username || !email || !password) {
     return res.status(400).json({
       success: false,
-      message: "Username, full name, email and password are required.",
+      message: "Username, email and password are required."
+    });
+  }
+
+  const accountRole = role || "Admin";
+
+  if (!["Admin", "Lecturer"].includes(accountRole)) {
+    return res.status(400).json({
+      success: false,
+      message: "Select a valid user role."
+    });
+  }
+
+  if (accountRole === "Lecturer" && !lecturer_id) {
+    return res.status(400).json({
+      success: false,
+      message: "Select an existing lecturer profile."
+    });
+  }
+
+  if (accountRole === "Admin" && lecturer_id) {
+    return res.status(400).json({
+      success: false,
+      message: "An Admin account cannot be linked to a lecturer."
+    });
+  }
+
+  if (password.length < 8) {
+    return res.status(400).json({
+      success: false,
+      message: "Password must contain at least 8 characters."
     });
   }
 
   try {
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const sql = `
-      INSERT INTO users
-      (
-        username,
-        full_name,
-        email,
-        password,
-        role,
-        status
-      )
-      VALUES (?, ?, ?, ?, ?, ?)
-    `;
-
-    const values = [
-      username.trim(),
-      full_name.trim(),
-      email.trim(),
-      hashedPassword,
-      role || "Admin",
-      status || "Active",
-    ];
-
-    db.query(sql, values, (err, result) => {
-      if (err) {
-        console.error("Create user error:", err);
-
-        if (err.code === "ER_DUP_ENTRY") {
-          return res.status(409).json({
-            success: false,
-            message: "Username or email already exists.",
-          });
-        }
-
-        return res.status(500).json({
-          success: false,
-          message: "Failed to create user.",
-        });
-      }
-
-      res.status(201).json({
-        success: true,
-        message: "User created successfully.",
-        data: {
-          id: result.insertId,
+    const createAccount = (name) => {
+      const sql = `
+        INSERT INTO users
+        (
           username,
           full_name,
           email,
-          role: role || "Admin",
-          status: status || "Active",
-        },
+          password,
+          role,
+          status,
+          lecturer_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `;
+
+      const values = [
+        username.trim(),
+        name,
+        email.trim(),
+        hashedPassword,
+        accountRole,
+        status || "Active",
+        accountRole === "Lecturer" ? lecturer_id : null
+      ];
+
+      db.query(sql, values, (err, result) => {
+        if (err) {
+          console.error("Create user error:", err);
+
+          if (err.code === "ER_DUP_ENTRY") {
+            return res.status(409).json({
+              success: false,
+              message:
+                "Username, email or lecturer account already exists."
+            });
+          }
+
+          return res.status(500).json({
+            success: false,
+            message: "Failed to create user."
+          });
+        }
+
+        return res.status(201).json({
+          success: true,
+          message: "User created successfully.",
+          data: {
+            id: result.insertId,
+            username: username.trim(),
+            full_name: name,
+            email: email.trim(),
+            role: accountRole,
+            status: status || "Active",
+            lecturer_id:
+              accountRole === "Lecturer" ? lecturer_id : null
+          }
+        });
       });
-    });
+    };
+
+    // Admin accounts do not need lecturer profiles.
+    if (accountRole === "Admin") {
+      if (!full_name || !full_name.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Full name is required for an Admin account."
+        });
+      }
+
+      return createAccount(full_name.trim());
+    }
+
+    // Verify that the selected lecturer exists.
+    db.query(
+      `SELECT id, first_name, last_name
+       FROM lecturers
+       WHERE id = ?
+       LIMIT 1`,
+      [lecturer_id],
+      (err, lecturers) => {
+        if (err) {
+          console.error("Lecturer lookup error:", err);
+
+          return res.status(500).json({
+            success: false,
+            message: "Unable to verify lecturer profile."
+          });
+        }
+
+        if (!lecturers.length) {
+          return res.status(404).json({
+            success: false,
+            message: "Selected lecturer profile was not found."
+          });
+        }
+
+        const lecturer = lecturers[0];
+
+        const lecturerName = [
+          lecturer.first_name,
+          lecturer.last_name
+        ].filter(Boolean).join(" ");
+
+        // Do not allow duplicate accounts for one lecturer.
+        db.query(
+          `SELECT id
+           FROM users
+           WHERE lecturer_id = ?
+           LIMIT 1`,
+          [lecturer_id],
+          (checkError, linkedUsers) => {
+            if (checkError) {
+              console.error("Lecturer account check error:", checkError);
+
+              return res.status(500).json({
+                success: false,
+                message: "Unable to check lecturer account."
+              });
+            }
+
+            if (linkedUsers.length) {
+              return res.status(409).json({
+                success: false,
+                message:
+                  "This lecturer already has a login account."
+              });
+            }
+
+            return createAccount(
+              full_name && full_name.trim()
+                ? full_name.trim()
+                : lecturerName || username.trim()
+            );
+          }
+        );
+      }
+    );
   } catch (error) {
     console.error("Create user error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Failed to create user.",
+      message: "Failed to create user."
     });
   }
 };
@@ -113,12 +246,20 @@ exports.createUser = async (req, res) => {
 // =====================================================
 
 exports.updateUser = async (req, res) => {
-  const { id, username, full_name, email, password, role, status } = req.body;
+  const {
+    id,
+    username,
+    full_name,
+    email,
+    password,
+    role,
+    status
+  } = req.body || {};
 
   if (!id || !username || !full_name || !email) {
     return res.status(400).json({
       success: false,
-      message: "id, username, full_name and email are required.",
+      message: "id, username, full_name and email are required."
     });
   }
 
@@ -126,7 +267,6 @@ exports.updateUser = async (req, res) => {
     let sql;
     let values;
 
-    // Password supplied
     if (password && password.trim() !== "") {
       const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -149,10 +289,9 @@ exports.updateUser = async (req, res) => {
         hashedPassword,
         role || "Admin",
         status || "Active",
-        id,
+        id
       ];
     } else {
-      // Keep existing password
       sql = `
         UPDATE users
         SET
@@ -170,7 +309,7 @@ exports.updateUser = async (req, res) => {
         email.trim(),
         role || "Admin",
         status || "Active",
-        id,
+        id
       ];
     }
 
@@ -181,34 +320,34 @@ exports.updateUser = async (req, res) => {
         if (err.code === "ER_DUP_ENTRY") {
           return res.status(409).json({
             success: false,
-            message: "Username or email already exists.",
+            message: "Username or email already exists."
           });
         }
 
         return res.status(500).json({
           success: false,
-          message: "Failed to update user.",
+          message: "Failed to update user."
         });
       }
 
       if (result.affectedRows === 0) {
         return res.status(404).json({
           success: false,
-          message: "User not found.",
+          message: "User not found."
         });
       }
 
       res.json({
         success: true,
-        message: "User updated successfully.",
+        message: "User updated successfully."
       });
     });
   } catch (error) {
-    console.error("Password hashing error:", error);
+    console.error("Update user error:", error);
 
     res.status(500).json({
       success: false,
-      message: "Failed to update user.",
+      message: "Failed to update user."
     });
   }
 };
@@ -223,37 +362,36 @@ exports.deleteUser = (req, res) => {
   if (!id) {
     return res.status(400).json({
       success: false,
-      message: "User ID is required.",
+      message: "User ID is required."
     });
   }
 
-  const sql = `
-    DELETE FROM users
-    WHERE id = ?
-  `;
+  db.query(
+    "DELETE FROM users WHERE id = ?",
+    [id],
+    (err, result) => {
+      if (err) {
+        console.error("Delete user error:", err);
 
-  db.query(sql, [id], (err, result) => {
-    if (err) {
-      console.error("Delete user error:", err);
+        return res.status(500).json({
+          success: false,
+          message: "Failed to delete user."
+        });
+      }
 
-      return res.status(500).json({
-        success: false,
-        message: "Failed to delete user.",
+      if (!result.affectedRows) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found."
+        });
+      }
+
+      res.json({
+        success: true,
+        message: "User deleted successfully."
       });
     }
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found.",
-      });
-    }
-
-    res.json({
-      success: true,
-      message: "User deleted successfully.",
-    });
-  });
+  );
 };
 
 // =====================================================
@@ -266,68 +404,56 @@ exports.toggleUserStatus = (req, res) => {
   if (!id) {
     return res.status(400).json({
       success: false,
-      message: "User ID is required.",
+      message: "User ID is required."
     });
   }
 
-  const getSql = `
-    SELECT status
-    FROM users
-    WHERE id = ?
-  `;
-
-  db.query(getSql, [id], (err, results) => {
-    if (err) {
-      console.error("Get user status error:", err);
-
-      return res.status(500).json({
-        success: false,
-        message: "Failed to get user status.",
-      });
-    }
-
-    if (results.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found.",
-      });
-    }
-
-    const currentStatus = results[0].status;
-
-    const newStatus = currentStatus === "Active" ? "Inactive" : "Active";
-
-    const updateSql = `
-      UPDATE users
-      SET status = ?
-      WHERE id = ?
-    `;
-
-    db.query(updateSql, [newStatus, id], (updateErr, result) => {
-      if (updateErr) {
-        console.error("Update user status error:", updateErr);
+  db.query(
+    "SELECT status FROM users WHERE id = ?",
+    [id],
+    (err, results) => {
+      if (err) {
+        console.error("Get user status error:", err);
 
         return res.status(500).json({
           success: false,
-          message: "Failed to change user status.",
+          message: "Failed to get user status."
         });
       }
 
-      if (result.affectedRows === 0) {
+      if (!results.length) {
         return res.status(404).json({
           success: false,
-          message: "User not found.",
+          message: "User not found."
         });
       }
 
-      res.json({
-        success: true,
-        message:
-          newStatus === "Active"
-            ? "User activated successfully."
-            : "User deactivated successfully.",
-        status: newStatus,
-      });
-    });
-  });
+      const newStatus =
+        results[0].status === "Active" ? "Inactive" : "Active";
+
+      db.query(
+        "UPDATE users SET status = ? WHERE id = ?",
+        [newStatus, id],
+        (updateErr) => {
+          if (updateErr) {
+            console.error("Update user status error:", updateErr);
+
+            return res.status(500).json({
+              success: false,
+              message: "Failed to change user status."
+            });
+          }
+
+          res.json({
+            success: true,
+            message:
+              newStatus === "Active"
+                ? "User activated successfully."
+                : "User deactivated successfully.",
+            status: newStatus
+          });
+        }
+      );
+    }
+  );
 };
