@@ -222,44 +222,49 @@
                 </div>
 
                 <div class="col-md-2 mb-3">
-                  <label for="courseType" class="form-label">Course Type</label>
-                  <select id="courseType" class="form-select" required>
-                    <option value="Departmental">Departmental</option>
-                    <option value="General">General Course</option>
+                  <label for="courseSemester" class="form-label">Semester</label>
+                  <select id="courseSemester" class="form-select" required>
+                    <option value="First">First</option>
+                    <option value="Second">Second</option>
                   </select>
                 </div>
               </div>
 
-              <div id="departmentalFields">
-                <div class="row">
-                  <div class="col-md-6 mb-3">
-                    <label for="courseDepartment" class="form-label">Department</label>
-                    <select id="courseDepartment" class="form-select" required>
-                      <option value="">Loading departments...</option>
-                    </select>
-                  </div>
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label for="courseDepartment" class="form-label">
+                    Department
+                  </label>
 
-                  <div class="col-md-6 mb-3">
-                    <label for="courseLevel" class="form-label">Level</label>
-                    <select id="courseLevel" class="form-select" required>
-                      <option value="100">100</option>
-                      <option value="200">200</option>
-                      <option value="300">300</option>
-                      <option value="400">400</option>
-                      <option value="500">500</option>
-                    </select>
-                  </div>
+                  <select id="courseDepartment" class="form-select" required>
+                    <option value="">Loading departments...</option>
+                  </select>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                  <label for="courseLevel" class="form-label">
+                    Level
+                  </label>
+
+                  <select id="courseLevel" class="form-select" required>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                    <option value="300">300</option>
+                    <option value="400">400</option>
+                    <option value="500">500</option>
+                  </select>
                 </div>
               </div>
 
               <div id="generalCourseFields">
                 <div class="alert alert-info">
                   <i class="bi bi-info-circle"></i>
-                  General Courses are not assigned to a department.
-                  Select every level that takes this course.
+                  General Course: Select all levels that take this course.
                 </div>
 
-                <label class="form-label fw-bold">Select Course Levels</label>
+                <label class="form-label fw-bold">
+                  Select Course Levels
+                </label>
 
                 <div id="generalLevels" class="mb-3">
                   <label class="level-option">
@@ -286,16 +291,6 @@
                     <input type="checkbox" class="form-check-input general-level" value="500" />
                     500 Level
                   </label>
-                </div>
-              </div>
-
-              <div class="row">
-                <div class="col-md-6 mb-3">
-                  <label for="courseSemester" class="form-label">Semester</label>
-                  <select id="courseSemester" class="form-select" required>
-                    <option value="First">First</option>
-                    <option value="Second">Second</option>
-                  </select>
                 </div>
               </div>
 
