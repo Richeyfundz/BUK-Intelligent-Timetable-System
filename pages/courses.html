@@ -18,15 +18,18 @@
       display: none;
     }
 
-    .general-course-fields {
+    #generalCourseFields {
       display: none;
     }
 
-    .general-group-row {
+    .level-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 14px;
+      margin: 5px;
       border: 1px solid #dee2e6;
       border-radius: 6px;
-      padding: 12px;
-      margin-bottom: 10px;
     }
 
     @media (max-width: 767.98px) {
@@ -143,18 +146,12 @@
 
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header text-center">
-        <button
-          type="button"
-          class="btn btn-light btn-sm"
-          id="sidebarClose"
-          aria-label="Close menu">
+        <button type="button" class="btn btn-light btn-sm"
+          id="sidebarClose" aria-label="Close menu">
           <i class="bi bi-x-lg"></i>
         </button>
 
-        <img
-          src="../buk-logo.png.JPG"
-          class="sidebar-logo"
-          alt="BUK Logo" />
+        <img src="../buk-logo.png.JPG" class="sidebar-logo" alt="BUK Logo" />
 
         <h4 class="mt-3">BUK ITMS</h4>
         <small>Intelligent Timetable System</small>
@@ -182,13 +179,9 @@
 
     <main class="main-content">
       <nav class="topbar">
-        <button
-          type="button"
-          class="btn btn-primary"
-          id="sidebarOpen"
-          aria-label="Open menu"
-          aria-controls="sidebar"
-          aria-expanded="false">
+        <button type="button" class="btn btn-primary"
+          id="sidebarOpen" aria-label="Open menu"
+          aria-controls="sidebar" aria-expanded="false">
           <i class="bi bi-list"></i>
         </button>
 
@@ -205,8 +198,7 @@
         <div class="card shadow border-0">
           <div class="card-header bg-primary text-white">
             <h5 class="mb-0">
-              <i class="bi bi-plus-circle"></i>
-              Add New Course
+              <i class="bi bi-plus-circle"></i> Add New Course
             </h5>
           </div>
 
@@ -238,34 +230,68 @@
                 </div>
               </div>
 
-              <!-- Department and level remain visible for both course types -->
+              <div id="departmentalFields">
+                <div class="row">
+                  <div class="col-md-6 mb-3">
+                    <label for="courseDepartment" class="form-label">Department</label>
+                    <select id="courseDepartment" class="form-select" required>
+                      <option value="">Loading departments...</option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-6 mb-3">
+                    <label for="courseLevel" class="form-label">Level</label>
+                    <select id="courseLevel" class="form-select" required>
+                      <option value="100">100</option>
+                      <option value="200">200</option>
+                      <option value="300">300</option>
+                      <option value="400">400</option>
+                      <option value="500">500</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div id="generalCourseFields">
+                <div class="alert alert-info">
+                  <i class="bi bi-info-circle"></i>
+                  General Courses are not assigned to a department.
+                  Select every level that takes this course.
+                </div>
+
+                <label class="form-label fw-bold">Select Course Levels</label>
+
+                <div id="generalLevels" class="mb-3">
+                  <label class="level-option">
+                    <input type="checkbox" class="form-check-input general-level" value="100" />
+                    100 Level
+                  </label>
+
+                  <label class="level-option">
+                    <input type="checkbox" class="form-check-input general-level" value="200" />
+                    200 Level
+                  </label>
+
+                  <label class="level-option">
+                    <input type="checkbox" class="form-check-input general-level" value="300" />
+                    300 Level
+                  </label>
+
+                  <label class="level-option">
+                    <input type="checkbox" class="form-check-input general-level" value="400" />
+                    400 Level
+                  </label>
+
+                  <label class="level-option">
+                    <input type="checkbox" class="form-check-input general-level" value="500" />
+                    500 Level
+                  </label>
+                </div>
+              </div>
+
               <div class="row">
-                <div class="col-md-4 mb-3">
-                  <label for="courseDepartment" class="form-label">
-                    Department
-                  </label>
-                  <select id="courseDepartment" class="form-select" required>
-                    <option value="">Loading departments...</option>
-                  </select>
-                </div>
-
-                <div class="col-md-4 mb-3">
-                  <label for="courseLevel" class="form-label">
-                    Level
-                  </label>
-                  <select id="courseLevel" class="form-select" required>
-                    <option value="100">100</option>
-                    <option value="200">200</option>
-                    <option value="300">300</option>
-                    <option value="400">400</option>
-                    <option value="500">500</option>
-                  </select>
-                </div>
-
-                <div class="col-md-4 mb-3">
-                  <label for="courseSemester" class="form-label">
-                    Semester
-                  </label>
+                <div class="col-md-6 mb-3">
+                  <label for="courseSemester" class="form-label">Semester</label>
                   <select id="courseSemester" class="form-select" required>
                     <option value="First">First</option>
                     <option value="Second">Second</option>
@@ -273,34 +299,10 @@
                 </div>
               </div>
 
-              <!-- Additional groups are only needed for General Courses -->
-              <div id="generalCourseFields" class="general-course-fields">
-
-                <div class="alert alert-info">
-                  <i class="bi bi-info-circle"></i>
-                  This is a General Course. Add every additional
-                  department and level that shares this course.
-                  The main department and level above are included automatically.
-                </div>
-
-                <h6>Additional Departments and Levels</h6>
-
-                <div id="generalGroups"></div>
-
-                <button
-                  type="button"
-                  class="btn btn-outline-primary btn-sm"
-                  id="addGeneralGroup">
-                  <i class="bi bi-plus-circle"></i>
-                  Add Another Department and Level
-                </button>
-              </div>
-
               <div class="row mt-3">
                 <div class="col-md-3 mb-3">
                   <button type="submit" class="btn btn-primary w-100">
-                    <i class="bi bi-save"></i>
-                    Save Course
+                    <i class="bi bi-save"></i> Save Course
                   </button>
                 </div>
 
@@ -319,9 +321,7 @@
           <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center gap-3">
             <h5 class="mb-0">Course List</h5>
 
-            <input
-              type="text"
-              id="searchCourse"
+            <input type="text" id="searchCourse"
               class="form-control w-25"
               placeholder="Search Course"
               aria-label="Search courses" />
@@ -336,8 +336,8 @@
                     <th>Title</th>
                     <th>Unit</th>
                     <th>Type</th>
-                    <th>Department / Groups</th>
-                    <th>Level</th>
+                    <th>Department</th>
+                    <th>Levels</th>
                     <th width="170">Actions</th>
                   </tr>
                 </thead>
