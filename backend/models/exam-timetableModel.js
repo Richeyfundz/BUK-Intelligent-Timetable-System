@@ -1,9 +1,7 @@
+
 const db = require("../config/database");
 
-// =====================================================
 // GET ALL COURSES FOR EXAMINATION
-// =====================================================
-
 exports.getExamCourses = (semester, callback) => {
   const sql = `
     SELECT
@@ -24,10 +22,7 @@ exports.getExamCourses = (semester, callback) => {
   db.query(sql, [semester], callback);
 };
 
-// =====================================================
 // GET AVAILABLE VENUES
-// =====================================================
-
 exports.getAvailableVenues = (callback) => {
   const sql = `
     SELECT
@@ -44,11 +39,12 @@ exports.getAvailableVenues = (callback) => {
   db.query(sql, callback);
 };
 
-// =====================================================
 // GET EXISTING EXAM TIMETABLES
-// =====================================================
-
-exports.getExistingExamTimetables = (academicYear, semester, callback) => {
+exports.getExistingExamTimetables = (
+  academicYear,
+  semester,
+  callback
+) => {
   const sql = `
     SELECT
       id,
@@ -60,6 +56,7 @@ exports.getExistingExamTimetables = (academicYear, semester, callback) => {
       exam_date,
       start_time,
       end_time,
+      enrolled_students,
       session,
       academic_year
     FROM exam_timetables
@@ -70,10 +67,7 @@ exports.getExistingExamTimetables = (academicYear, semester, callback) => {
   db.query(sql, [academicYear, semester], callback);
 };
 
-// =====================================================
 // SAVE EXAM TIMETABLE
-// =====================================================
-
 exports.saveExamTimetable = (timetable, callback) => {
   const sql = `
     INSERT INTO exam_timetables
@@ -86,11 +80,11 @@ exports.saveExamTimetable = (timetable, callback) => {
       exam_date,
       start_time,
       end_time,
+      enrolled_students,
       session,
       academic_year
     )
-    VALUES
-    (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   const values = [
@@ -102,18 +96,20 @@ exports.saveExamTimetable = (timetable, callback) => {
     timetable.exam_date,
     timetable.start_time,
     timetable.end_time,
+    timetable.enrolled_students,
     timetable.session,
-    timetable.academic_year,
+    timetable.academic_year
   ];
 
   db.query(sql, values, callback);
 };
 
-// =====================================================
 // CLEAR GENERATED EXAM TIMETABLE
-// =====================================================
-
-exports.deleteExamTimetable = (academicYear, semester, callback) => {
+exports.deleteExamTimetable = (
+  academicYear,
+  semester,
+  callback
+) => {
   const sql = `
     DELETE FROM exam_timetables
     WHERE academic_year = ?
