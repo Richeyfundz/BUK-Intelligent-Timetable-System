@@ -467,6 +467,161 @@ app.post("/api/seed-initial-data", async (req, res) => {
     if (connection) connection.release();
   }
 });
+// PROTECTED BULK COURSE IMPORT
+app.post("/api/bulk-import-courses", async (req, res) => {
+  if (
+    !process.env.DB_SETUP_KEY ||
+    req.get("x-setup-key") !== process.env.DB_SETUP_KEY
+  ) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized"
+    });
+  }
+
+  const courses = req.body.courses;
+
+  if (!Array.isArray(courses) || courses.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "No courses supplied."
+    });
+  }
+
+  if (courses.length > 100) {
+    return res.status(400).json({
+      success: false,
+      message: "Maximum import is 100 courses."
+    });
+  }
+
+  let connection;
+
+  try {
+    connection = await db.promise().getConnection();
+    await connection.beginTransaction();
+
+    const [departments] = await connection.query(
+      "SELECT id, department_name FROM departments"
+    );
+
+    const departmentMap = {};
+    departments.forEach(d => {
+      departmentMap[d.department_name.trim().toLowerCase()] = d.id;
+    });
+
+    let inserted = 0;
+    let skipped = 0;
+
+    for (const course of courses) {
+      const code = String(course.course_code || "").trim();
+      const title = String(course.course_title || "").trim();
+      const semester = String(course.semester || "").trim();
+      const unit = Number(course.course_unit);
+      const type = course.course_type || "Departmental";
+
+      if (
+        !code || !title ||
+        !Number.isInteger(unit) || unit <= 0 ||
+        !["First", "Second"].includes(semester) ||
+        !["General", "Departmental"].includes(type)
+      ) {
+        throw new Error("Invalid course data: " + code);
+      }
+
+      let groups = [];
+
+      if (type === "Departmental") {
+        const departmentId =
+          departmentMap[String(course.department).trim().toLowerCase()];
+
+        if (!departmentId ||
+            !["100", "200", "300", "400"].includes(String(course.level))) {
+          throw new Error("Invalid department or level: " + code);
+        }
+
+        groups.push({
+          department_id: departmentId,
+          level: String(course.level)
+        });
+      } else {
+        if (!Array.isArray(course.groups) || !course.groups.length) {
+          throw new Error("General course needs level groups: " + code);
+        }
+
+        groups = course.groups.map(g => ({
+          department_id: null,
+          level: String(g.level)
+        }));
+
+        if (groups.some(g =>
+          !["100", "200", "300", "400"].includes(g.level)
+        )) {
+          throw new Error("Invalid General Course level: " + code);
+        }
+      }
+
+      const [existing] = await connection.query(
+        "SELECT id FROM courses WHERE course_code = ?",
+        [code]
+      );
+
+      if (existing.length) {
+        skipped++;
+        continue;
+      }
+
+      const [result] = await connection.query(
+        `INSERT INTO courses
+        (department_id, course_code, course_title,
+         course_unit, course_type, level, semester)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          type === "General" ? null : groups[0].department_id,
+          code,
+          title,
+          unit,
+          type,
+          groups[0].level,
+          semester
+        ]
+      );
+
+      for (const group of groups) {
+        await connection.query(
+          `INSERT INTO course_groups
+          (course_id, department_id, level)
+          VALUES (?, ?, ?)`,
+          [result.insertId, group.department_id, group.level]
+        );
+      }
+
+      inserted++;
+    }
+
+    await connection.commit();
+
+    res.json({
+      success: true,
+      message: "Course import completed.",
+      inserted,
+      skipped
+    });
+
+  } catch (error) {
+    if (connection) await connection.rollback();
+
+    console.error("Bulk course import error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+
+  } finally {
+    if (connection) connection.release();
+  }
+});
 // Backend test route
 app.get("/", (req, res) => {
   res.send(
