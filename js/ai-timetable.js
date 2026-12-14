@@ -599,6 +599,7 @@ async function createManualTimetable(event) {
 // GENERATE AI TIMETABLE
 // =====================================================
 
+
 async function generateTimetable(event) {
   event.preventDefault();
 
@@ -748,7 +749,10 @@ async function generateTimetable(event) {
 
     const missingCourses = error.details?.courses;
 
-    if (Array.isArray(missingCourses) && missingCourses.length > 0) {
+    if (
+      Array.isArray(missingCourses) &&
+      missingCourses.length > 0
+    ) {
       const courseList = missingCourses.map((course, index) =>
         `${index + 1}. ${course.course_code} - ${course.course_title} (Level ${course.level})`
       ).join("\n");
@@ -757,20 +761,21 @@ async function generateTimetable(event) {
         `TIMETABLE GENERATION STOPPED\n\n${missingCourses.length} course(s) have no assigned lecturer:\n\n${courseList}\n\nGo to Course Lecturer Assignment and assign a lecturer to each course listed above. Your existing assignments are preserved.`,
         "danger"
       );
+
     } else {
       showMessage(
         error.message || "Failed to generate timetable.",
         "danger"
       );
     }
+
   } finally {
     generateButton.disabled = false;
 
     generateButton.innerHTML =
       '<i class="bi bi-magic"></i> Generate Timetable';
   }
-
-
+}
 // =====================================================
 // SAVE AI-GENERATED TIMETABLE
 // =====================================================
