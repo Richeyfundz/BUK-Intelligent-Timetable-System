@@ -83,12 +83,14 @@ async function fetchReportData(url) {
   }
 
   const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`
-    }
-  });
+  method: "GET",
+  cache: "no-store",
+  headers: {
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+    "Cache-Control": "no-cache"
+  }
+});
 
   const rawText = await response.text();
 
