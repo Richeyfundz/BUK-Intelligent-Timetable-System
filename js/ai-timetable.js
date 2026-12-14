@@ -740,24 +740,32 @@ async function generateTimetable(event) {
     );
 
   } catch (error) {
-    console.error(
-      "Generate Timetable Error:",
-      error
-    );
+    console.error("Generate Timetable Error:", error);
 
-    showMessage(
-      error.message ||
-      "Failed to generate timetable.",
-      "danger"
-    );
+    const missingCourses = error.details?.courses;
 
+    if (Array.isArray(missingCourses) && missingCourses.length > 0) {
+      const courseList = missingCourses.map((course, index) =>
+        `${index + 1}. ${course.course_code} - ${course.course_title} (Level ${course.level})`
+      ).join("\n");
+
+      showMessage(
+        `TIMETABLE GENERATION STOPPED\n\n${missingCourses.length} course(s) have no assigned lecturer:\n\n${courseList}\n\nGo to Course Lecturer Assignment and assign a lecturer to each course listed above. Your existing assignments are preserved.`,
+        "danger"
+      );
+    } else {
+      showMessage(
+        error.message || "Failed to generate timetable.",
+        "danger"
+      );
+    }
   } finally {
     generateButton.disabled = false;
 
     generateButton.innerHTML =
       '<i class="bi bi-magic"></i> Generate Timetable';
   }
-}
+
 
 // =====================================================
 // SAVE AI-GENERATED TIMETABLE
