@@ -584,12 +584,16 @@ async function createManualTimetable(event) {
       "Failed to create manual timetable.",
       "danger"
     );
-  } finally {
-    saveButton.disabled = false;
-    saveButton.textContent =
-      "Save Manual Timetable";
+    } finally {
+    generateButton.disabled = false;
+
+    generateButton.innerHTML =
+      '<i class="bi bi-magic"></i> Generate Timetable';
   }
-}
+} // This closes generateTimetable()
+
+// =====================================================
+// SAVE AI-GENERATED TIMETABLE
 
 // =====================================================
 // GENERATE AI TIMETABLE
