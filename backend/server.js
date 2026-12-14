@@ -5,16 +5,15 @@ require("dotenv").config();
 
 const app = express();
 
-// Database connection
 const db = require("./config/database");
 const setupDatabase = require("./setupDatabase");
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// Existing routes
+// Routes
 const authRoutes = require("./routes/authRoutes");
 const facultyRoutes = require("./routes/facultyRoutes");
 const departmentRoutes = require("./routes/departmentRoutes");
@@ -22,15 +21,11 @@ const courseRoutes = require("./routes/courseRoutes");
 const lecturerRoutes = require("./routes/lecturerRoutes");
 const studentRoutes = require("./routes/studentRoutes");
 const venueRoutes = require("./routes/venueRoutes");
-const examTimetableRoutes =
-  require("./routes/exam-timetableRoutes");
-const courseLecturerRoutes =
-  require("./routes/courseLecturerRoutes");
-const aiTimetableRoutes =
-  require("./routes/aiTimetableRoutes");
+const examTimetableRoutes = require("./routes/exam-timetableRoutes");
+const courseLecturerRoutes = require("./routes/courseLecturerRoutes");
+const aiTimetableRoutes = require("./routes/aiTimetableRoutes");
 const userRoutes = require("./routes/userRoutes");
-const timetableRoutes =
-  require("./routes/timetableRoutes");
+const timetableRoutes = require("./routes/timetableRoutes");
 
 // Register API endpoints
 app.use("/api/auth", authRoutes);
@@ -46,7 +41,7 @@ app.use("/api/ai-timetables", aiTimetableRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/timetables", timetableRoutes);
 
-// Browser database setup page
+// Database setup page
 app.get("/setup", (req, res) => {
   res.type("html").send(`
     <!DOCTYPE html>
@@ -89,15 +84,8 @@ app.get("/setup", (req, res) => {
     <body>
       <main>
         <h2>BUK-ITMS Database Setup</h2>
-        <p>Enter your Render DB_SETUP_KEY.</p>
-
-        <input
-          id="key"
-          type="password"
-          placeholder="Enter setup key"
-          autocomplete="off"
-        >
-
+        <p>Enter your database setup key.</p>
+        <input id="key" type="password" placeholder="Setup key">
         <button id="run">Create Database</button>
         <pre id="result"></pre>
       </main>
@@ -108,25 +96,22 @@ app.get("/setup", (req, res) => {
           const result = document.getElementById("result");
 
           if (!key) {
-            result.textContent = "Please enter your setup key.";
+            result.textContent = "Enter your setup key.";
             return;
           }
 
-          result.textContent = "Creating database tables...";
+          result.textContent = "Setting up database...";
 
           try {
             const response = await fetch("/api/setup-database", {
               method: "POST",
-              headers: {
-                "x-setup-key": key
-              }
+              headers: { "x-setup-key": key }
             });
 
             const data = await response.json();
             result.textContent = JSON.stringify(data, null, 2);
           } catch (error) {
-            result.textContent =
-              "Connection failed. Please check the backend.";
+            result.textContent = "Database setup failed.";
           }
         });
       </script>
@@ -135,7 +120,7 @@ app.get("/setup", (req, res) => {
   `);
 });
 
-// Protected database setup API
+// Protected database setup
 app.post("/api/setup-database", async (req, res) => {
   if (
     !process.env.DB_SETUP_KEY ||
@@ -149,63 +134,20 @@ app.post("/api/setup-database", async (req, res) => {
 
   try {
     const result = await setupDatabase();
-    res.json(result);
+    return res.json(result);
   } catch (error) {
     console.error("Database setup failed:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Database setup failed.",
       error: error.message
     });
   }
 });
-// ======================================
-// BULK DEMO DATA IMPORT
-// ======================================
 
-// Import page
-app.get("/seed", (req, res) => {
-  res.send(`
-    <html>
-    <head>
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>BUK-ITMS Bulk Import</title>
-    </head>
-    <body style="font-family:Arial;padding:25px;max-width:500px;margin:auto">
-      <h2>BUK-ITMS Bulk Import</h2>
-      <p>Enter your database setup key to import demo records.</p>
-      <input id="key" type="password" placeholder="Setup key"
-        style="width:100%;padding:12px;box-sizing:border-box">
-      <button onclick="runImport()"
-        style="padding:14px;margin-top:12px;width:100%">
-        IMPORT DEMO DATA
-      </button>
-      <pre id="result" style="white-space:pre-wrap"></pre>
-      <script>
-        async function runImport() {
-          const key = document.getElementById("key").value;
-          const result = document.getElementById("result");
-          result.textContent = "Importing...";
-          try {
-            const response = await fetch("/api/seed-initial-data", {
-              method: "POST",
-              headers: { "x-setup-key": key }
-            });
-            const data = await response.json();
-            result.textContent = JSON.stringify(data, null, 2);
-          } catch (error) {
-            result.textContent = "Import failed. Please try again.";
-          }
-        }
-      </script>
-    </body>
-    </html>
-  `);
-});
-
-// Protected bulk import API
-app.post("/api/seed-initial-data", async (req, res) => {
+// Protected removal of old DEMO records only
+app.post("/api/remove-demo-data", async (req, res) => {
   if (
     !process.env.DB_SETUP_KEY ||
     req.get("x-setup-key") !== process.env.DB_SETUP_KEY
@@ -222,252 +164,97 @@ app.post("/api/seed-initial-data", async (req, res) => {
     connection = await db.promise().getConnection();
     await connection.beginTransaction();
 
-    // Faculty
-    let [rows] = await connection.query(
-      "SELECT id FROM faculties WHERE faculty_code = ?",
-      ["FCOM"]
+    // Find demo course IDs
+    const [demoCourses] = await connection.query(
+      "SELECT id FROM courses WHERE course_code LIKE 'DEMO-%'"
     );
 
-    let facultyId;
+    const courseIds = demoCourses.map(row => row.id);
 
-    if (rows.length) {
-      facultyId = rows[0].id;
-    } else {
-      const [result] = await connection.query(
-        `INSERT INTO faculties
-        (faculty_name, faculty_code)
-        VALUES (?, ?)`,
-        ["Faculty of Computing", "FCOM"]
-      );
-      facultyId = result.insertId;
-    }
+    // Find demo lecturer IDs
+    const [demoLecturers] = await connection.query(
+      "SELECT id FROM lecturers WHERE staff_id LIKE 'DEMO-%'"
+    );
 
-    // Four departments
-    const departments = [
-      ["Computer Science", "CSC"],
-      ["Information Technology", "IT"],
-      ["Cyber Security", "CYB"],
-      ["Software Engineering", "SWE"]
-    ];
+    const lecturerIds = demoLecturers.map(row => row.id);
 
-    const departmentIds = [];
-
-    for (const department of departments) {
-      const [found] = await connection.query(
-        `SELECT id FROM departments
-         WHERE faculty_id = ? AND department_name = ?`,
-        [facultyId, department[0]]
+    // Remove timetable records belonging to demo courses
+    if (courseIds.length) {
+      await connection.query(
+        "DELETE FROM timetables WHERE course_id IN (?)",
+        [courseIds]
       );
 
-      let departmentId;
-
-      if (found.length) {
-        departmentId = found[0].id;
-      } else {
-        const [result] = await connection.query(
-          `INSERT INTO departments
-          (faculty_id, department_name, department_code)
-          VALUES (?, ?, ?)`,
-          [facultyId, department[0], department[1]]
-        );
-        departmentId = result.insertId;
-      }
-
-      departmentIds.push({
-        id: departmentId,
-        name: department[0],
-        code: department[1]
-      });
-    }
-
-    let courseCount = 0;
-    let lecturerCount = 0;
-    let studentCount = 0;
-    let venueCount = 0;
-    let assignmentCount = 0;
-
-    // Demo lecturers, courses and students
-    for (const department of departmentIds) {
-      const lecturerIds = [];
-
-      for (let i = 1; i <= 2; i++) {
-        const staffId = `DEMO-${department.code}-${i}`;
-
-        let [found] = await connection.query(
-          "SELECT id FROM lecturers WHERE staff_id = ?",
-          [staffId]
-        );
-
-        let lecturerId;
-
-        if (found.length) {
-          lecturerId = found[0].id;
-        } else {
-          const [result] = await connection.query(
-            `INSERT INTO lecturers
-            (department_id, staff_id, first_name, last_name, email)
-            VALUES (?, ?, ?, ?, ?)`,
-            [
-              department.id,
-              staffId,
-              "Demo",
-              `Lecturer${i}`,
-              `${staffId.toLowerCase()}@example.com`
-            ]
-          );
-          lecturerId = result.insertId;
-          lecturerCount++;
-        }
-
-        lecturerIds.push(lecturerId);
-      }
-
-      // Two demo students per department
-      for (let i = 1; i <= 2; i++) {
-        const matricNo = `DEMO-${department.code}-STU-${i}`;
-
-        const [found] = await connection.query(
-          "SELECT id FROM students WHERE matric_no = ?",
-          [matricNo]
-        );
-
-        if (!found.length) {
-          await connection.query(
-            `INSERT INTO students
-            (department_id, matric_no, first_name, last_name,
-             gender, level, email)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-              department.id,
-              matricNo,
-              "Demo",
-              `Student${i}`,
-              "Other",
-              "100",
-              `${matricNo.toLowerCase()}@example.com`
-            ]
-          );
-          studentCount++;
-        }
-      }
-
-      // Demo courses: four levels, two semesters
-      for (const level of ["100", "200", "300", "400"]) {
-        for (const semester of ["First", "Second"]) {
-          const semesterCode = semester === "First" ? "F" : "S";
-          const courseCode =
-            `DEMO-${department.code}-${level}-${semesterCode}`;
-
-          const [found] = await connection.query(
-            "SELECT id FROM courses WHERE course_code = ?",
-            [courseCode]
-          );
-
-          let courseId;
-
-          if (found.length) {
-            courseId = found[0].id;
-          } else {
-            const [result] = await connection.query(
-              `INSERT INTO courses
-              (department_id, course_code, course_title,
-               course_unit, level, semester)
-              VALUES (?, ?, ?, ?, ?, ?)`,
-              [
-                department.id,
-                courseCode,
-                `DEMO - ${department.name} ${level} Level ${semester} Semester`,
-                3,
-                level,
-                semester
-              ]
-            );
-            courseId = result.insertId;
-            courseCount++;
-          }
-
-          // Assign each demo course to a demo lecturer
-          const lecturerId =
-            lecturerIds[Number(level) / 100 % 2];
-
-          const [assignment] = await connection.query(
-            `SELECT id FROM course_lecturers
-             WHERE course_id = ? AND lecturer_id = ?`,
-            [courseId, lecturerId]
-          );
-
-          if (!assignment.length) {
-            await connection.query(
-              `INSERT INTO course_lecturers
-              (course_id, lecturer_id)
-              VALUES (?, ?)`,
-              [courseId, lecturerId]
-            );
-            assignmentCount++;
-          }
-        }
-      }
-    }
-
-    // Four demo venues
-    const venues = [
-      ["Demo Lecture Hall 1", "DEMO-VEN-01", "Lecture Hall", 200],
-      ["Demo Lecture Hall 2", "DEMO-VEN-02", "Lecture Hall", 150],
-      ["Demo Computer Lab 1", "DEMO-VEN-03", "Laboratory", 60],
-      ["Demo Computer Lab 2", "DEMO-VEN-04", "Laboratory", 60]
-    ];
-
-    for (const venue of venues) {
-      const [found] = await connection.query(
-        "SELECT id FROM venues WHERE venue_code = ?",
-        [venue[1]]
+      await connection.query(
+        "DELETE FROM exam_timetables WHERE course_id IN (?)",
+        [courseIds]
       );
 
-      if (!found.length) {
-        await connection.query(
-          `INSERT INTO venues
-          (venue_name, venue_code, venue_type, capacity,
-           faculty_id, status)
-          VALUES (?, ?, ?, ?, ?, ?)`,
-          [
-            venue[0], venue[1], venue[2],
-            venue[3], facultyId, "Available"
-          ]
-        );
-        venueCount++;
-      }
+      await connection.query(
+        "DELETE FROM course_lecturers WHERE course_id IN (?)",
+        [courseIds]
+      );
+
+      await connection.query(
+        "DELETE FROM course_groups WHERE course_id IN (?)",
+        [courseIds]
+      );
+
+      await connection.query(
+        "DELETE FROM courses WHERE id IN (?)",
+        [courseIds]
+      );
     }
+
+    // Remove assignments belonging to demo lecturers
+    if (lecturerIds.length) {
+      await connection.query(
+        "DELETE FROM course_lecturers WHERE lecturer_id IN (?)",
+        [lecturerIds]
+      );
+
+      await connection.query(
+        "DELETE FROM lecturers WHERE id IN (?)",
+        [lecturerIds]
+      );
+    }
+
+    // Remove demo students
+    await connection.query(
+      "DELETE FROM students WHERE matric_no LIKE 'DEMO-%'"
+    );
+
+    // Remove demo venues
+    await connection.query(
+      "DELETE FROM venues WHERE venue_code LIKE 'DEMO-%'"
+    );
 
     await connection.commit();
 
-    res.json({
+    return res.json({
       success: true,
-      message: "Bulk demo data imported successfully.",
-      faculty: 1,
-      departments: departmentIds.length,
-      courses: courseCount,
-      lecturers: lecturerCount,
-      students: studentCount,
-      venues: venueCount,
-      courseLecturerAssignments: assignmentCount,
-      note: "All DEMO records are test data. No timetable or exam records were fabricated."
+      message: "Old DEMO records removed.",
+      removedDemoCourses: courseIds.length,
+      removedDemoLecturers: lecturerIds.length
     });
 
   } catch (error) {
     if (connection) await connection.rollback();
 
-    console.error("Bulk import error:", error);
+    console.error("Demo cleanup failed:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Bulk import failed. Check the server logs."
+      message: "Demo cleanup failed. No partial cleanup was committed.",
+      error: error.message
     });
 
   } finally {
     if (connection) connection.release();
   }
 });
-// PROTECTED BULK COURSE IMPORT
+
+// Bulk course import
 app.post("/api/bulk-import-courses", async (req, res) => {
   if (
     !process.env.DB_SETUP_KEY ||
@@ -506,8 +293,11 @@ app.post("/api/bulk-import-courses", async (req, res) => {
     );
 
     const departmentMap = {};
-    departments.forEach(d => {
-      departmentMap[d.department_name.trim().toLowerCase()] = d.id;
+
+    departments.forEach(department => {
+      departmentMap[
+        department.department_name.trim().toLowerCase()
+      ] = department.id;
     });
 
     let inserted = 0;
@@ -521,9 +311,11 @@ app.post("/api/bulk-import-courses", async (req, res) => {
       const type = course.course_type || "Departmental";
 
       if (
-        !code || !title ||
-        !Number.isInteger(unit) || unit <= 0 ||
-        !["First", "Second"].includes(semester) ||
+        !code ||
+        !title ||
+        !Number.isInteger(unit) ||
+        unit <= 0 ||
+        !["First Semester", "Second Semester"].includes(semester) ||
         !["General", "Departmental"].includes(type)
       ) {
         throw new Error("Invalid course data: " + code);
@@ -532,11 +324,16 @@ app.post("/api/bulk-import-courses", async (req, res) => {
       let groups = [];
 
       if (type === "Departmental") {
-        const departmentId =
-          departmentMap[String(course.department).trim().toLowerCase()];
+        const departmentName = String(
+          course.department || ""
+        ).trim().toLowerCase();
 
-        if (!departmentId ||
-            !["100", "200", "300", "400"].includes(String(course.level))) {
+        const departmentId = departmentMap[departmentName];
+
+        if (
+          !departmentId ||
+          !["100", "200", "300", "400"].includes(String(course.level))
+        ) {
           throw new Error("Invalid department or level: " + code);
         }
 
@@ -544,20 +341,26 @@ app.post("/api/bulk-import-courses", async (req, res) => {
           department_id: departmentId,
           level: String(course.level)
         });
+
       } else {
         if (!Array.isArray(course.groups) || !course.groups.length) {
           throw new Error("General course needs level groups: " + code);
         }
 
-        groups = course.groups.map(g => ({
+        groups = course.groups.map(group => ({
           department_id: null,
-          level: String(g.level)
+          level: String(group.level)
         }));
 
-        if (groups.some(g =>
-          !["100", "200", "300", "400"].includes(g.level)
-        )) {
-          throw new Error("Invalid General Course level: " + code);
+        const levels = groups.map(group => group.level);
+
+        if (
+          levels.some(level =>
+            !["100", "200", "300", "400"].includes(level)
+          ) ||
+          new Set(levels).size !== levels.length
+        ) {
+          throw new Error("Invalid or repeated General Course level: " + code);
         }
       }
 
@@ -601,7 +404,7 @@ app.post("/api/bulk-import-courses", async (req, res) => {
 
     await connection.commit();
 
-    res.json({
+    return res.json({
       success: true,
       message: "Course import completed.",
       inserted,
@@ -613,7 +416,7 @@ app.post("/api/bulk-import-courses", async (req, res) => {
 
     console.error("Bulk course import error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message
     });
@@ -622,6 +425,7 @@ app.post("/api/bulk-import-courses", async (req, res) => {
     if (connection) connection.release();
   }
 });
+
 // Backend test route
 app.get("/", (req, res) => {
   res.send(
