@@ -1,0 +1,198 @@
+
+/* BUK-ITMS LOGIN ANIMATIONS */
+
+.login-wrapper {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, #eaf3ff, #f8faff, #fff8df);
+}
+
+.login-wrapper::before,
+.login-wrapper::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(2px);
+}
+
+.login-wrapper::before {
+  width: 320px;
+  height: 320px;
+  background: rgba(13, 110, 253, 0.13);
+  top: -100px;
+  left: -90px;
+  animation: bukFloat 9s ease-in-out infinite alternate;
+}
+
+.login-wrapper::after {
+  width: 280px;
+  height: 280px;
+  background: rgba(244, 180, 0, 0.17);
+  bottom: -100px;
+  right: -70px;
+  animation: bukFloat 11s ease-in-out infinite alternate-reverse;
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  animation: bukCardEntrance 0.9s cubic-bezier(.2,.8,.2,1) both;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+  border-top: 4px solid #f4b400;
+}
+
+.login-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 45px rgba(0, 63, 125, 0.15);
+}
+
+.login-logo {
+  animation: bukLogoFloat 4s ease-in-out infinite;
+  filter: drop-shadow(0 5px 9px rgba(0, 86, 166, 0.16));
+}
+
+.login-card h3 {
+  animation: bukFadeUp 0.8s 0.15s both;
+}
+
+.login-card h5 {
+  animation: bukFadeUp 0.7s 0.25s both;
+}
+
+.login-card .mb-3 {
+  animation: bukFadeUp 0.65s both;
+}
+
+.login-card .mb-3:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.login-card .mb-3:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.login-card input,
+.login-card select {
+  transition: border-color 0.3s ease,
+              box-shadow 0.3s ease,
+              transform 0.3s ease;
+}
+
+.login-card input:focus,
+.login-card select:focus {
+  transform: translateY(-2px);
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.12);
+}
+
+.login-card .btn-primary {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.login-card .btn-primary::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 70%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent,
+    rgba(255,255,255,0.3),
+    transparent
+  );
+  transition: left 0.65s ease;
+}
+
+.login-card .btn-primary:hover::after {
+  left: 140%;
+}
+
+.login-card .btn-primary:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 9px 20px rgba(0, 86, 166, 0.25);
+}
+
+.login-card .btn-link {
+  transition: color 0.25s ease, letter-spacing 0.25s ease;
+}
+
+.login-card .btn-link:hover {
+  color: #003f7d;
+  letter-spacing: 0.2px;
+}
+
+@keyframes bukCardEntrance {
+  from {
+    opacity: 0;
+    transform: translateY(35px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bukFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bukFloat {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(35px, 25px) scale(1.12);
+  }
+}
+
+@keyframes bukLogoFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@media (max-width: 576px) {
+  .login-wrapper {
+    padding: 20px 12px;
+  }
+
+  .login-card {
+    padding: 25px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-wrapper::before,
+  .login-wrapper::after,
+  .login-card,
+  .login-logo,
+  .login-card h3,
+  .login-card h5,
+  .login-card .mb-3 {
+    animation: none !important;
+  }
+
+  .login-card,
+  .login-card input,
+  .login-card select,
+  .login-card .btn-primary {
+    transition: none !important;
+  }
+}
