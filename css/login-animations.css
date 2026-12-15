@@ -1,11 +1,18 @@
 
-/* BUK-ITMS LOGIN ANIMATIONS */
+/* BUK-ITMS LOGIN ANIMATIONS
+   Visual effects only. No login or registration logic changes.
+*/
 
 .login-wrapper {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(135deg, #eaf3ff, #f8faff, #fff8df);
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(13,110,253,.18), transparent 34%),
+    radial-gradient(ellipse at 88% 82%, rgba(244,180,0,.18), transparent 32%),
+    linear-gradient(135deg, #eaf3ff 0%, #f8faff 48%, #fff8df 100%);
+  background-size: 150% 150%;
+  animation: bukBackgroundDrift 18s ease-in-out infinite alternate;
 }
 
 .login-wrapper::before,
@@ -15,157 +22,173 @@
   z-index: -1;
   border-radius: 50%;
   pointer-events: none;
-  filter: blur(2px);
+  will-change: transform, opacity;
 }
 
 .login-wrapper::before {
-  width: 320px;
-  height: 320px;
-  background: rgba(13, 110, 253, 0.13);
-  top: -100px;
-  left: -90px;
-  animation: bukFloat 9s ease-in-out infinite alternate;
+  width: 360px;
+  height: 360px;
+  top: -125px;
+  left: -110px;
+  background: radial-gradient(circle, rgba(13,110,253,.23), rgba(13,110,253,.08) 42%, transparent 72%);
+  filter: blur(8px);
+  animation: bukAuroraBlue 13s ease-in-out infinite alternate;
 }
 
 .login-wrapper::after {
-  width: 280px;
-  height: 280px;
-  background: rgba(244, 180, 0, 0.17);
-  bottom: -100px;
-  right: -70px;
-  animation: bukFloat 11s ease-in-out infinite alternate-reverse;
+  width: 340px;
+  height: 340px;
+  right: -105px;
+  bottom: -120px;
+  background: radial-gradient(circle, rgba(244,180,0,.25), rgba(244,180,0,.08) 43%, transparent 72%);
+  filter: blur(10px);
+  animation: bukAuroraGold 15s ease-in-out infinite alternate;
 }
 
 .login-card {
   position: relative;
   z-index: 1;
-  animation: bukCardEntrance 0.9s cubic-bezier(.2,.8,.2,1) both;
-  transition: transform 0.35s ease, box-shadow 0.35s ease;
+  overflow: hidden;
   border-top: 4px solid #f4b400;
+  box-shadow: 0 12px 34px rgba(0,63,125,.12);
+  animation: bukCardEntrance .9s cubic-bezier(.2,.8,.2,1) both;
+  transition: transform .35s ease, box-shadow .35s ease;
+}
+
+.login-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 75%;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent);
+  animation: bukCardShine 7s ease-in-out 1.2s infinite;
 }
 
 .login-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 18px 45px rgba(0, 63, 125, 0.15);
+  box-shadow: 0 20px 48px rgba(0,63,125,.19);
 }
 
 .login-logo {
-  animation: bukLogoFloat 4s ease-in-out infinite;
-  filter: drop-shadow(0 5px 9px rgba(0, 86, 166, 0.16));
+  animation: bukLogoFloat 5s ease-in-out infinite;
+  filter: drop-shadow(0 5px 10px rgba(0,86,166,.2));
 }
 
 .login-card h3 {
-  animation: bukFadeUp 0.8s 0.15s both;
+  animation: bukFadeUp .75s .12s both;
 }
 
 .login-card h5 {
-  animation: bukFadeUp 0.7s 0.25s both;
+  animation: bukFadeUp .75s .22s both;
 }
 
 .login-card .mb-3 {
-  animation: bukFadeUp 0.65s both;
+  animation: bukFadeUp .65s both;
 }
 
 .login-card .mb-3:nth-child(2) {
-  animation-delay: 0.08s;
+  animation-delay: .08s;
 }
 
 .login-card .mb-3:nth-child(3) {
-  animation-delay: 0.16s;
+  animation-delay: .16s;
 }
 
 .login-card input,
 .login-card select {
-  transition: border-color 0.3s ease,
-              box-shadow 0.3s ease,
-              transform 0.3s ease;
+  transition: border-color .28s ease, box-shadow .28s ease, transform .28s ease;
+}
+
+.login-card input:hover,
+.login-card select:hover {
+  border-color: rgba(13,110,253,.55);
 }
 
 .login-card input:focus,
 .login-card select:focus {
   transform: translateY(-2px);
   border-color: #0d6efd;
-  box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.12);
+  box-shadow: 0 0 0 4px rgba(13,110,253,.13), 0 5px 14px rgba(0,86,166,.08);
 }
 
 .login-card .btn-primary {
   position: relative;
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: transform .28s ease, box-shadow .28s ease, filter .28s ease;
 }
 
 .login-card .btn-primary::after {
   content: "";
   position: absolute;
-  top: 0;
+  top: -20%;
   left: -120%;
   width: 70%;
-  height: 100%;
-  background: linear-gradient(
-    110deg,
-    transparent,
-    rgba(255,255,255,0.3),
-    transparent
-  );
-  transition: left 0.65s ease;
+  height: 140%;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent, rgba(255,255,255,.38), transparent);
+  transform: skewX(-18deg);
+  transition: left .7s ease;
 }
 
 .login-card .btn-primary:hover::after {
-  left: 140%;
+  left: 145%;
 }
 
 .login-card .btn-primary:hover {
   transform: translateY(-3px);
-  box-shadow: 0 9px 20px rgba(0, 86, 166, 0.25);
+  filter: brightness(1.04);
+  box-shadow: 0 10px 23px rgba(0,86,166,.24);
+}
+
+.login-card .btn-primary:active {
+  transform: translateY(-1px) scale(.99);
 }
 
 .login-card .btn-link {
-  transition: color 0.25s ease, letter-spacing 0.25s ease;
+  transition: color .25s ease, letter-spacing .25s ease;
 }
 
 .login-card .btn-link:hover {
   color: #003f7d;
-  letter-spacing: 0.2px;
+  letter-spacing: .2px;
+}
+
+@keyframes bukBackgroundDrift {
+  0% { background-position: 0% 0%; }
+  100% { background-position: 100% 100%; }
+}
+
+@keyframes bukAuroraBlue {
+  0% { transform: translate3d(0,0,0) scale(.94); opacity: .72; }
+  100% { transform: translate3d(42px,34px,0) scale(1.12); opacity: 1; }
+}
+
+@keyframes bukAuroraGold {
+  0% { transform: translate3d(0,0,0) scale(1); opacity: .68; }
+  100% { transform: translate3d(-38px,-30px,0) scale(1.14); opacity: 1; }
 }
 
 @keyframes bukCardEntrance {
-  from {
-    opacity: 0;
-    transform: translateY(35px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  from { opacity: 0; transform: translateY(30px) scale(.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes bukCardShine {
+  0%, 72%, 100% { left: -120%; }
+  88% { left: 145%; }
 }
 
 @keyframes bukFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes bukFloat {
-  from {
-    transform: translate(0, 0) scale(1);
-  }
-  to {
-    transform: translate(35px, 25px) scale(1.12);
-  }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes bukLogoFloat {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-7px);
-  }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
 }
 
 @media (max-width: 576px) {
@@ -176,12 +199,24 @@
   .login-card {
     padding: 25px 20px;
   }
+
+  .login-wrapper::before {
+    width: 260px;
+    height: 260px;
+  }
+
+  .login-wrapper::after {
+    width: 240px;
+    height: 240px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .login-wrapper,
   .login-wrapper::before,
   .login-wrapper::after,
   .login-card,
+  .login-card::before,
   .login-logo,
   .login-card h3,
   .login-card h5,
@@ -192,7 +227,8 @@
   .login-card,
   .login-card input,
   .login-card select,
-  .login-card .btn-primary {
+  .login-card .btn-primary,
+  .login-card .btn-link {
     transition: none !important;
   }
 }
